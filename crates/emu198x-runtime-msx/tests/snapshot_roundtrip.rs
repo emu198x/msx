@@ -6,10 +6,10 @@
 //! the shared `MachineCore` surface, so it needs no firmware and runs on every
 //! push.
 
+use emu198x_runtime_msx::{Model, MsxRuntime};
 use emu198x_shell::{
     HostIo, MachineCore, MachineTime, NullAudioSink, NullFrameSink, NullTraceSink,
 };
-use runtime_msx::{Model, MsxRuntime};
 
 const MODEL: Model = Model::SonyHb10p;
 const WARMUP: u64 = 50_000;

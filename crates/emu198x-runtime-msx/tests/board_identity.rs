@@ -1,7 +1,7 @@
 //! Original envelope IDs bind concrete owners; retired/foreign states reject atomically.
-use common_msx::MsxHardware;
+use emu198x_common_msx::MsxHardware;
+use emu198x_runtime_msx::{Model, MsxRuntime};
 use emu198x_shell::MachineCore;
-use runtime_msx::{Model, MsxRuntime};
 fn fixture(id: &str) -> Vec<u8> {
     std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

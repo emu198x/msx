@@ -1,7 +1,7 @@
-use emu198x_shell::{FamilyRuntime, FirmwareImage, FirmwareSet, MachineCore, ResetKind};
-use runtime_msx::{
+use emu198x_runtime_msx::{
     BIOS_FIRMWARE_ID, MapperType, Model, MsxRegion, MsxRuntime, SUB_ROM_FIRMWARE_ID,
 };
+use emu198x_shell::{FamilyRuntime, FirmwareImage, FirmwareSet, MachineCore, ResetKind};
 
 #[test]
 fn regional_replacement_retains_restored_cartridges_and_cold_boots() {

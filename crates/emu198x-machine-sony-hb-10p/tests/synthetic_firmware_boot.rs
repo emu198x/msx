@@ -1,5 +1,5 @@
 //! This named board executes project-owned firmware through its actual video generation.
-use machine_sony_hb_10p::Msx;
+use emu198x_machine_sony_hb_10p::Msx;
 fn bios() -> Vec<u8> {
     std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

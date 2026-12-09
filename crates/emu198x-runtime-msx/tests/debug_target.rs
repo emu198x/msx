@@ -8,13 +8,13 @@
 //! I/O tracing against live boot code.
 //!
 //! ```text
-//! cargo test -p runtime-msx --test debug_target -- --ignored --nocapture
+//! cargo test -p emu198x-runtime-msx --test debug_target -- --ignored --nocapture
 //! ```
 
 use std::path::PathBuf;
 
+use emu198x_runtime_msx::{Model, MsxRuntime};
 use emu198x_shell::MachineCore;
-use runtime_msx::{Model, MsxRuntime};
 
 fn bios() -> Option<Vec<u8>> {
     let home = std::env::var("HOME").ok()?;

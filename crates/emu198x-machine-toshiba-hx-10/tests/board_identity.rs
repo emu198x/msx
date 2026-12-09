@@ -1,7 +1,7 @@
 //! Fixed board construction, topology rejection and native-boundary invariants.
-use common_msx::{MsxBoard, MsxState};
+use emu198x_common_msx::{MsxBoard, MsxState};
+use emu198x_machine_toshiba_hx_10::{Board, Msx, MsxHardware, MsxRegion};
 use emu198x_zilog_z80::Z80Stepper;
-use machine_toshiba_hx_10::{Board, Msx, MsxHardware, MsxRegion};
 fn bios() -> Vec<u8> {
     std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -9,7 +9,7 @@ fn bios() -> Vec<u8> {
     )
     .expect("own BIOS")
 }
-fn state(region: MsxRegion, layout: common_msx::MsxLayout, msx2: bool) -> MsxState {
+fn state(region: MsxRegion, layout: emu198x_common_msx::MsxLayout, msx2: bool) -> MsxState {
     if msx2 {
         MsxState::msx2(bios(), vec![0xC9; 16384], region, layout)
     } else {

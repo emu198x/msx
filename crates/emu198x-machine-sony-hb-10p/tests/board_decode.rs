@@ -1,6 +1,6 @@
 //! Manufacturer PU-37/S3527 wiring, exercised by actual Z80 bus cycles.
+use emu198x_machine_sony_hb_10p::Msx;
 use emu198x_zilog_z80::Z80Stepper;
-use machine_sony_hb_10p::Msx;
 fn guest(program: &[u8]) -> Msx {
     let mut rom = vec![0; 32768];
     rom[..program.len()].copy_from_slice(program);

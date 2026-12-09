@@ -1,5 +1,5 @@
+use emu198x_runtime_msx::{MapperType, Model, MsxRuntime};
 use emu198x_shell::{MachineCore, MediaImage, MediaKind, MediaSet};
-use runtime_msx::{MapperType, Model, MsxRuntime};
 
 fn mapped_rom(addresses: &[u16]) -> Vec<u8> {
     let mut rom = vec![0; 128 * 1024];

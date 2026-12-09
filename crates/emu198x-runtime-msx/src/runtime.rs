@@ -1,7 +1,7 @@
 //! Runtime wrapper for the MSX1 and MSX2 machines.
 
 use crate::machine::MsxMachine as Msx;
-use common_msx::{MapperType, detect_mapper};
+use emu198x_common_msx::{MapperType, detect_mapper};
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FirmwareSet, FramePacket, HostIo, MachineCore,
     MachineError, MachineProfile, MachineTime, MediaKind, MediaSet, PixelFormat, ResetKind,
@@ -16,7 +16,7 @@ use emu198x_shell::display::Display;
 const BIOS_SIZE: usize = 32 * 1024;
 const SUB_ROM_SIZE: usize = 16 * 1024;
 const AUDIO_SAMPLE_RATE: u32 = 48_000;
-/// PSG buffer size — matches `common-msx`'s internal allocation.
+/// PSG buffer size — matches `emu198x-common-msx`'s internal allocation.
 const AUDIO_SAMPLES_PER_FRAME: usize = 1024;
 
 /// MSX runtime. The machine cannot construct without a 32 KB BIOS, and an

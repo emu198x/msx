@@ -2,11 +2,11 @@
 //! and an SCC note, played by the CPU's own bus cycles, reaching the host's
 //! audio packets.
 
+use emu198x_runtime_msx::{MapperType, Model, MsxRuntime};
 use emu198x_shell::{
     AudioPacket, AudioSink, HostIo, MachineCore, MachineError, MachineTime, MediaImage, MediaKind,
     MediaSet, NullFrameSink, NullTraceSink,
 };
-use runtime_msx::{MapperType, Model, MsxRuntime};
 
 /// Collects every audio packet's samples.
 #[derive(Default)]

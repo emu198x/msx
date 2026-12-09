@@ -1,6 +1,6 @@
 //! Approved Sony v11 boundary and unchanged neighbouring-board versions.
+use emu198x_runtime_msx::{Model, MsxRuntime};
 use emu198x_shell::{MachineCore, MachineError};
-use runtime_msx::{Model, MsxRuntime};
 use sha2::{Digest, Sha256};
 #[test]
 fn all_nine_boards_keep_the_selected_version_and_reject_other_versions_atomically() {

@@ -1,9 +1,9 @@
 //! An original CPU guest drives PPI outputs and produces host audio.
+use emu198x_runtime_msx::{Model, MsxRuntime, MsxSessionQueryProvider};
 use emu198x_shell::{
     AudioPacket, AudioSink, HostIo, MachineCore, MachineError, NullFrameSink, NullTraceSink,
     SessionQueryProvider,
 };
-use runtime_msx::{Model, MsxRuntime, MsxSessionQueryProvider};
 #[derive(Default)]
 struct Audio {
     nonzero: usize,

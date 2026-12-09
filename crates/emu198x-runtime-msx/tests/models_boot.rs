@@ -11,10 +11,10 @@
 
 use std::path::PathBuf;
 
+use emu198x_runtime_msx::{Model, MsxRuntime};
 use emu198x_shell::{
     HostIo, MachineCore, MachineTime, NullAudioSink, NullFrameSink, NullTraceSink,
 };
-use runtime_msx::{Model, MsxRuntime};
 
 /// TMS9918 entry 4 — the blue C-BIOS boots to.
 const MSX_BLUE: u32 = 0xFF54_55ED;

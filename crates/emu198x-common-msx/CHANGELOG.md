@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- First release under the `emu198x-common-msx` name. Until now the crate was
+  `common-msx`, versioned with the Emu198x suite and unpublished.
+
 ### Added
 
 - `MsxLayout`, `SlotAddress` and `RamRegion`, and `Msx::with_layout`: the BIOS, RAM and cartridge ports can sit in any slot or subslot, as they do across real MSX1 machines. An expanded slot has its subslot register at `$FFFF`, read back complemented. `Msx::new` keeps the old layout.

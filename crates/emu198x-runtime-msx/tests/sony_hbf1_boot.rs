@@ -3,9 +3,9 @@
 //! MAME `src/mame/msx/msx2.cpp`: f1bios.rom SHA-1
 //! 0081ea0d25bc5cd8d70b60ad8cfdc7307812c0fd and f1ext.rom SHA-1
 //! b8e30d604d319d511cbfbc61e5d8c38fbb9c5a33. No firmware is committed.
-use common_msx::{MsxHardware, V9938Mode};
+use emu198x_common_msx::{MsxHardware, V9938Mode};
+use emu198x_runtime_msx::{Model, MsxRuntime};
 use emu198x_shell::{HostIo, MachineCore, NullAudioSink, NullFrameSink, NullTraceSink};
-use runtime_msx::{Model, MsxRuntime};
 fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = !0_u32;
     for &b in bytes {

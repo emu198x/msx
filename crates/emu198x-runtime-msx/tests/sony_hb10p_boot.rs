@@ -1,6 +1,6 @@
 //! Identified Sony HB-10P manufacturer ROM, physical keys and native restore.
+use emu198x_runtime_msx::{Model, MsxRuntime};
 use emu198x_shell::{HeadlessSession, InputEvent, MachineCore};
-use runtime_msx::{Model, MsxRuntime};
 use sha2::{Digest, Sha256};
 const ROM_HASH: &str = "88eff516d7d706b8a4e5a512697444bd5a851e403c82006bcbfc537be3c47976";
 fn identity(bytes: &[u8]) -> bool {

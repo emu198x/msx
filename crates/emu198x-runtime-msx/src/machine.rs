@@ -1,16 +1,16 @@
 //! Family selection among fixed manufacturer boards.
 use crate::Model;
-use common_msx::*;
+use emu198x_common_msx::*;
+use emu198x_machine_mitsubishi_ml_f80::Msx as MitsubishiMlF80;
+use emu198x_machine_mitsubishi_ml_fx1::Msx as MitsubishiMlFx1;
+use emu198x_machine_panasonic_fs_a1::Msx as PanasonicFsA1;
+use emu198x_machine_philips_vg_8235_00::Msx as PhilipsVg8235;
+use emu198x_machine_sony_hb_10::Msx as SonyHb10;
+use emu198x_machine_sony_hb_10p::Msx as SonyHb10p;
+use emu198x_machine_sony_hb_f1::Msx as SonyHbF1;
+use emu198x_machine_toshiba_hx_10::Msx as ToshibaHx10;
+use emu198x_machine_yamaha_cx5m::Msx as YamahaCx5m;
 use emu198x_zilog_z80::Z80Stepper;
-use machine_mitsubishi_ml_f80::Msx as MitsubishiMlF80;
-use machine_mitsubishi_ml_fx1::Msx as MitsubishiMlFx1;
-use machine_panasonic_fs_a1::Msx as PanasonicFsA1;
-use machine_philips_vg_8235_00::Msx as PhilipsVg8235;
-use machine_sony_hb_10::Msx as SonyHb10;
-use machine_sony_hb_10p::Msx as SonyHb10p;
-use machine_sony_hb_f1::Msx as SonyHbF1;
-use machine_toshiba_hx_10::Msx as ToshibaHx10;
-use machine_yamaha_cx5m::Msx as YamahaCx5m;
 /// Concrete physical owners retained by the family runtime.
 pub enum MsxMachine {
     SonyHb10p(SonyHb10p),

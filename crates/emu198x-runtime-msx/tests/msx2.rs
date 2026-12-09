@@ -1,12 +1,12 @@
 //! The MSX2 models through the runtime surface, with synthetic firmware: a
 //! BIOS that halts and a blank SUB-ROM, so these run on every push.
 
+use emu198x_runtime_msx::{
+    BIOS_FIRMWARE_ID, Model, MsxRuntime, MsxSessionQueryProvider, SUB_ROM_FIRMWARE_ID,
+};
 use emu198x_shell::{
     FirmwareImage, FirmwareSet, HostIo, MachineCore, MachineError, MachineTime, NullAudioSink,
     NullFrameSink, NullTraceSink, SessionQueryProvider,
-};
-use runtime_msx::{
-    BIOS_FIRMWARE_ID, Model, MsxRuntime, MsxSessionQueryProvider, SUB_ROM_FIRMWARE_ID,
 };
 
 /// `DI; HALT` — the machine runs but does nothing.

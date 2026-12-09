@@ -19,7 +19,7 @@
 //! `NOP` is right the clock division is right, and if it is wrong nothing
 //! else can be.
 
-use common_msx::{MsxRegion, MsxState as Msx};
+use emu198x_common_msx::{MsxRegion, MsxState as Msx};
 use emu198x_zilog_z80::Z80Stepper;
 
 /// Zilog `NOP`: four CPU T-states plus the standard MSX M1 wait state.

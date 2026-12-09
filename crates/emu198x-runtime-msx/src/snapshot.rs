@@ -55,7 +55,7 @@ struct MsxRuntimeSnapshotV5 {
     version: u16,
     time: u64,
     model_id: String,
-    machine: Option<common_msx::MsxState>,
+    machine: Option<emu198x_common_msx::MsxState>,
 }
 
 pub(crate) fn encode(runtime: &MsxRuntime) -> Result<Vec<u8>, MachineError> {

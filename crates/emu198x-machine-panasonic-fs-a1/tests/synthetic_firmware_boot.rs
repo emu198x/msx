@@ -1,5 +1,5 @@
 //! This named board executes project-owned firmware through its actual video generation.
-use machine_panasonic_fs_a1::Msx;
+use emu198x_machine_panasonic_fs_a1::Msx;
 fn bios() -> Vec<u8> {
     std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

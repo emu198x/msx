@@ -7,8 +7,8 @@
 //! disk/menu/peripheral and chip-mirroring gaps remain accuracy work.
 
 #[cfg(test)]
-use common_msx::SlotAddress;
-use common_msx::{MsxBoard, MsxHardware, MsxLayout};
+use emu198x_common_msx::SlotAddress;
+use emu198x_common_msx::{MsxBoard, MsxHardware, MsxLayout};
 use emu198x_shell::{
     CapabilitySet, ClockDesc, ClockRate, Family, FirmwareRequirement, MachineId, MachineProfile,
     MediaKind, MediaSlot, ProfileId, Region, WritebackPolicy, known_capability,
@@ -214,15 +214,15 @@ impl Model {
     #[must_use]
     pub fn layout(self) -> MsxLayout {
         match self {
-            Self::SonyHb10p => machine_sony_hb_10p::Board::layout(),
-            Self::ToshibaHx10 => machine_toshiba_hx_10::Board::layout(),
-            Self::MitsubishiMlF80 => machine_mitsubishi_ml_f80::Board::layout(),
-            Self::YamahaCx5m => machine_yamaha_cx5m::Board::layout(),
-            Self::MitsubishiMlFx1 => machine_mitsubishi_ml_fx1::Board::layout(),
-            Self::SonyHb10 => machine_sony_hb_10::Board::layout(),
-            Self::PhilipsVg8235 => machine_philips_vg_8235_00::Board::layout(),
-            Self::SonyHbF1 => machine_sony_hb_f1::Board::layout(),
-            Self::PanasonicFsA1 => machine_panasonic_fs_a1::Board::layout(),
+            Self::SonyHb10p => emu198x_machine_sony_hb_10p::Board::layout(),
+            Self::ToshibaHx10 => emu198x_machine_toshiba_hx_10::Board::layout(),
+            Self::MitsubishiMlF80 => emu198x_machine_mitsubishi_ml_f80::Board::layout(),
+            Self::YamahaCx5m => emu198x_machine_yamaha_cx5m::Board::layout(),
+            Self::MitsubishiMlFx1 => emu198x_machine_mitsubishi_ml_fx1::Board::layout(),
+            Self::SonyHb10 => emu198x_machine_sony_hb_10::Board::layout(),
+            Self::PhilipsVg8235 => emu198x_machine_philips_vg_8235_00::Board::layout(),
+            Self::SonyHbF1 => emu198x_machine_sony_hb_f1::Board::layout(),
+            Self::PanasonicFsA1 => emu198x_machine_panasonic_fs_a1::Board::layout(),
         }
     }
     /// The fixed physical board selected by this existing profile.

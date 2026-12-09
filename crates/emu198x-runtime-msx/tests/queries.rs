@@ -6,8 +6,8 @@
 //! the canonical `ay.*` namespace shared with the Spectrum. A 32 KiB
 //! synthetic BIOS makes the machine debuggable without an external ROM.
 
+use emu198x_runtime_msx::{Model, MsxRuntime, MsxSessionQueryProvider};
 use emu198x_shell::SessionQueryProvider;
-use runtime_msx::{Model, MsxRuntime, MsxSessionQueryProvider};
 
 fn loaded() -> MsxRuntime {
     MsxRuntime::new(Model::SonyHb10p, vec![0u8; 32 * 1024]).expect("32 KiB BIOS builds the machine")
