@@ -2,3 +2,4 @@
 /test-data/msx/board-split-v10/*.state binary
 /test-data/msx/board-split-v10/*.frames binary
 /test-data/msx/board-split-v10/*.audio binary
+/test-data/synthetic-firmware/msx.rom binary
