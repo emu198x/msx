@@ -240,7 +240,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "emu198x-common-msx"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-gi-ay-3-8912",
  "emu198x-intel-8255",
@@ -295,7 +295,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-mitsubishi-ml-f80"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-test-skip",
@@ -304,7 +304,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-mitsubishi-ml-fx1"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-test-skip",
@@ -313,7 +313,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-panasonic-fs-a1"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-test-skip",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-philips-vg-8235-00"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-test-skip",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-sony-hb-10"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-test-skip",
@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-sony-hb-10p"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-test-skip",
@@ -349,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-sony-hb-f1"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-test-skip",
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-toshiba-hx-10"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-test-skip",
@@ -367,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-yamaha-cx5m"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-test-skip",
@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-runtime-msx"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-machine-mitsubishi-ml-f80",
