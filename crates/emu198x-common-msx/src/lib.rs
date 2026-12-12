@@ -598,12 +598,15 @@ pub struct MsxState {
     expansion: ExpansionMixer,
 }
 
-type CpuBusObserver = Box<dyn FnMut(u64, &Z80) + Send + Sync>;
+// A callback can own mutable host state. Poison it on panic so a caller
+// that catches the unwind cannot silently reuse a partial trace. The
+// machine keeps its unwind-safety traits without restricting observers.
+type CpuBusObserver = Box<std::sync::Mutex<dyn FnMut(u64, &Z80) + Send + Sync>>;
 
 impl MsxState {
     /// Observes CPU pins after bus service on each slot the CPU owns.
     pub fn observe_cpu_bus(&mut self, observer: impl FnMut(u64, &Z80) + Send + Sync + 'static) {
-        self.cpu_bus_observer = Some(Box::new(observer));
+        self.cpu_bus_observer = Some(Box::new(std::sync::Mutex::new(observer)));
     }
 
     /// Create a new MSX1 with the given BIOS ROM. Both cart slots
@@ -1411,8 +1414,8 @@ impl Z80Machine for MsxState {
             self.m1_wait_phase = 3;
         }
         self.handle_bus();
-        if let Some(observe) = &mut self.cpu_bus_observer {
-            observe(self.cadence_hc, &self.cpu);
+        if let Some(observe) = &self.cpu_bus_observer {
+            observe.lock().expect("CPU bus observer panicked")(self.cadence_hc, &self.cpu);
         }
     }
 
