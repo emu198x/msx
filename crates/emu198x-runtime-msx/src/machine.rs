@@ -39,6 +39,11 @@ macro_rules! dispatch {
     };
 }
 impl MsxMachine {
+    /// Adds a diagnostic observer to the active board's CPU bus.
+    pub fn observe_cpu_bus(&mut self, observer: impl FnMut(u64, &Z80) + Send + Sync + 'static) {
+        dispatch!(self, m => m.observe_cpu_bus(observer));
+    }
+
     /// Select the fixed owner for a retained named profile.
     pub(crate) fn try_new(
         model: Model,

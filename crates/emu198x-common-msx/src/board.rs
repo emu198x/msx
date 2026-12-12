@@ -33,6 +33,11 @@ impl<B: MsxBoard> Serialize for MsxCore<B> {
     }
 }
 impl<B: MsxBoard> MsxCore<B> {
+    /// Adds a diagnostic observer to the active CPU bus.
+    pub fn observe_cpu_bus(&mut self, observer: impl FnMut(u64, &Z80) + Send + Sync + 'static) {
+        self.state.observe_cpu_bus(observer);
+    }
+
     /// Construct this fixed board with its required firmware kind.
     pub fn try_new(bios: Vec<u8>, sub: Option<Vec<u8>>) -> Result<Self, String> {
         if B::IS_MSX2 != sub.is_some() {

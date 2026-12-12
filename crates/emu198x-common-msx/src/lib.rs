@@ -537,6 +537,8 @@ pub struct IoEvent {
 #[derive(Serialize, Deserialize)]
 pub struct MsxState {
     cpu: Z80,
+    #[serde(skip)]
+    cpu_bus_observer: Option<CpuBusObserver>,
     video: Video,
     psg: Ay3_8912,
     ppi: Ppi8255,
@@ -596,7 +598,14 @@ pub struct MsxState {
     expansion: ExpansionMixer,
 }
 
+type CpuBusObserver = Box<dyn FnMut(u64, &Z80) + Send + Sync>;
+
 impl MsxState {
+    /// Observes CPU pins after bus service on each slot the CPU owns.
+    pub fn observe_cpu_bus(&mut self, observer: impl FnMut(u64, &Z80) + Send + Sync + 'static) {
+        self.cpu_bus_observer = Some(Box::new(observer));
+    }
+
     /// Create a new MSX1 with the given BIOS ROM. Both cart slots
     /// start empty; insert with [`MsxState::insert_cart1`] /
     /// [`MsxState::insert_cart2`].
@@ -619,6 +628,7 @@ impl MsxState {
         };
         Self {
             cpu: Z80::new(),
+            cpu_bus_observer: None,
             video: Video::Tms9918(Box::new(Tms9918::new(vdp_region))),
             psg: Ay3_8912::new(AY_CLOCK_HZ, AY_SAMPLE_RATE, AY_SAMPLES_PER_FRAME),
             ppi: Self::new_ppi(),
@@ -1401,6 +1411,9 @@ impl Z80Machine for MsxState {
             self.m1_wait_phase = 3;
         }
         self.handle_bus();
+        if let Some(observe) = &mut self.cpu_bus_observer {
+            observe(self.cadence_hc, &self.cpu);
+        }
     }
 
     fn tick_chips_halfcycle(&mut self) {
