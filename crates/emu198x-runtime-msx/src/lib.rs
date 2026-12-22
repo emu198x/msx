@@ -11,6 +11,7 @@
 //! finish bootstrapping.
 
 mod input;
+mod known_firmware;
 mod machine;
 pub use machine::MsxMachine;
 mod profiles;
