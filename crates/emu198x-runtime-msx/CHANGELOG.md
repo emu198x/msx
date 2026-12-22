@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.5](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.53.4...emu198x-runtime-msx-v0.53.5) - 2026-12-22
+
+### Added
+
+- recognise the MSX machines' ROMs by checksum
+
 ## [0.53.4](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.53.3...emu198x-runtime-msx-v0.53.4) - 2026-12-12
 
 ### Added
