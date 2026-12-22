@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-runtime-msx"
-version = "0.53.5"
+version = "0.54.0"
 dependencies = [
  "emu198x-common-msx",
  "emu198x-machine-mitsubishi-ml-f80",
