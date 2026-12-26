@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.56.0](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.55.0...emu198x-runtime-msx-v0.56.0) - 2026-12-26
+
+### Added
+
+- [**breaking**] add the Sony HB-F1XD, with its double-sided drive
+
 ## [0.55.0](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.54.4...emu198x-runtime-msx-v0.55.0) - 2026-12-26
 
 ### Dependencies
