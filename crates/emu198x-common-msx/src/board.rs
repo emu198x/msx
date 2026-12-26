@@ -20,6 +20,8 @@ pub trait MsxBoard {
     const IS_MSX2: bool;
     /// Immutable integrated-engine I/O wiring, reattached after restore.
     const S3527_IO: bool = false;
+    /// The disk drive built into this board.
+    const BUILT_IN_DRIVE: Option<BuiltInDrive> = None;
     fn layout() -> MsxLayout;
 }
 /// Fixed physical owner with unchanged legacy state serialization.
@@ -73,6 +75,24 @@ impl<B: MsxBoard> MsxCore<B> {
             state,
             board: std::marker::PhantomData,
         })
+    }
+    /// Fit this board's disk ROM, and with it the controller and drive.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the board has no drive, or the ROM isn't 16 KB.
+    pub fn install_disk_rom(&mut self, rom: Vec<u8>) -> Result<(), String> {
+        let drive = B::BUILT_IN_DRIVE.ok_or("this MSX has no disk drive")?;
+        *self.state.disk_interface_mut() = Some(DiskInterface::new(drive, rom)?);
+        Ok(())
+    }
+    /// Delegate to the shared MSX state.
+    pub fn disk_interface(&self) -> Option<&DiskInterface> {
+        self.state.disk_interface()
+    }
+    /// Delegate to the shared MSX state.
+    pub fn disk_interface_mut(&mut self) -> &mut Option<DiskInterface> {
+        self.state.disk_interface_mut()
     }
     /// This owner's immutable physical identity.
     pub const fn hardware(&self) -> MsxHardware {

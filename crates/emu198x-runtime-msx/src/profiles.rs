@@ -8,7 +8,7 @@
 
 #[cfg(test)]
 use emu198x_common_msx::SlotAddress;
-use emu198x_common_msx::{MsxBoard, MsxHardware, MsxLayout};
+use emu198x_common_msx::{BuiltInDrive, MsxBoard, MsxHardware, MsxLayout};
 use emu198x_shell::{
     CapabilitySet, ClockDesc, ClockRate, Family, FirmwareRequirement, MachineId, MachineProfile,
     MediaKind, MediaSlot, ProfileId, Region, WritebackPolicy, known_capability,
@@ -138,7 +138,27 @@ impl Model {
                     .with_env_var("EMU198X_MSX_SUB_ROM"),
             );
         }
+        if self.built_in_drive().is_some() {
+            sources.push(
+                emu198x_shell::FirmwareSource::optional(
+                    DISK_ROM_FIRMWARE_ID,
+                    &["vg8235-00_disk.rom"],
+                )
+                .with_env_var("EMU198X_MSX_DISK_ROM"),
+            );
+        }
         sources
+    }
+
+    /// The disk drive built into this machine.
+    #[must_use]
+    pub const fn built_in_drive(self) -> Option<BuiltInDrive> {
+        match self {
+            Self::PhilipsVg8235 => {
+                <emu198x_machine_philips_vg_8235_00::Board as MsxBoard>::BUILT_IN_DRIVE
+            }
+            _ => None,
+        }
     }
 
     /// Stable machine-local model identifier.
@@ -271,6 +291,10 @@ pub const BIOS_FIRMWARE_ID: &str = "msx1-bios";
 /// Stable SUB-ROM firmware identifier, for the MSX2 models.
 pub const SUB_ROM_FIRMWARE_ID: &str = "msx2-sub-rom";
 
+/// Stable disk ROM firmware identifier, for the models with a drive. The
+/// machine starts without it, as if the drive weren't there.
+pub const DISK_ROM_FIRMWARE_ID: &str = "msx-disk-rom";
+
 /// Returns the MSX family catalogue.
 #[must_use]
 pub fn profiles() -> Vec<MachineProfile> {
@@ -319,6 +343,13 @@ pub fn profile_for(model: Model) -> MachineProfile {
             false,
         ));
     }
+    if model.built_in_drive().is_some() {
+        firmware.push(FirmwareRequirement::new(
+            DISK_ROM_FIRMWARE_ID,
+            "Disk ROM (16 KB)",
+            true,
+        ));
+    }
     MachineProfile {
         machine_id: match model {
             Model::SonyHb10p => MachineId::from("sony-hb-10p"),
@@ -339,7 +370,7 @@ pub fn profile_for(model: Model) -> MachineProfile {
         summary: summary.into(),
         clock: ClockDesc::new("z80-tstate", ClockRate::from_hz(3_579_545)),
         firmware,
-        media_slots: vec![
+        media_slots: [
             MediaSlot::new(
                 "cartridge-1",
                 "Cartridge Slot 1",
@@ -361,7 +392,18 @@ pub fn profile_for(model: Model) -> MachineProfile {
                 false,
                 WritebackPolicy::InMemoryOnly,
             ),
-        ],
+        ]
+        .into_iter()
+        .chain(model.built_in_drive().map(|_| {
+            MediaSlot::new(
+                "disk-1",
+                "Disk Drive A",
+                MediaKind::Disk,
+                false,
+                WritebackPolicy::InMemoryOnly,
+            )
+        }))
+        .collect(),
         capabilities: CapabilitySet::with_all([
             known_capability(emu198x_shell::capability::ids::AUDIO_OUTPUT),
             known_capability("variant-switch"),
@@ -421,9 +463,10 @@ mod tests {
             let profile = profile_for(model);
             let sources = model.firmware_sources();
             if model.is_msx2() {
-                assert_eq!(profile.firmware.len(), 2, "{model:?}");
+                let disk_rom = usize::from(model.built_in_drive().is_some());
+                assert_eq!(profile.firmware.len(), 2 + disk_rom, "{model:?}");
                 assert_eq!(profile.firmware[1].id.as_ref(), SUB_ROM_FIRMWARE_ID);
-                assert_eq!(sources.len(), 2, "{model:?}");
+                assert_eq!(sources.len(), 2 + disk_rom, "{model:?}");
                 assert!(model.layout().sub_rom.is_some(), "{model:?}");
                 assert!(profile.summary.starts_with("MSX2"));
             } else {
@@ -431,6 +474,21 @@ mod tests {
                 assert_eq!(sources.len(), 1, "{model:?}");
                 assert!(model.layout().sub_rom.is_none(), "{model:?}");
             }
+        }
+    }
+
+    #[test]
+    fn only_the_vg_8235_has_a_drive_and_it_starts_without_its_rom() {
+        for model in Model::ALL {
+            let profile = profile_for(model);
+            let drive = model == Model::PhilipsVg8235;
+            let slots = &profile.media_slots;
+            assert_eq!(slots.iter().any(|slot| slot.id == "disk-1"), drive);
+            let rom = profile
+                .firmware
+                .iter()
+                .find(|rom| rom.id == DISK_ROM_FIRMWARE_ID);
+            assert_eq!(rom.map(|rom| rom.optional), drive.then_some(true));
         }
     }
 

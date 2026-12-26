@@ -20,6 +20,8 @@ mod runtime;
 mod snapshot;
 
 pub use emu198x_common_msx::{MapperType, MsxRegion};
-pub use profiles::{BIOS_FIRMWARE_ID, Model, SUB_ROM_FIRMWARE_ID, profile_for, profiles};
+pub use profiles::{
+    BIOS_FIRMWARE_ID, DISK_ROM_FIRMWARE_ID, Model, SUB_ROM_FIRMWARE_ID, profile_for, profiles,
+};
 pub use queries::MsxSessionQueryProvider;
 pub use runtime::MsxRuntime;

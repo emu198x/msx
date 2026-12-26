@@ -101,12 +101,17 @@
 //! 16 KB ROM at `$8000` in the BIOS slot, which the machine maps by reading
 //! the BIOS image wherever it is long enough.
 //!
+//! # Disks
+//!
+//! The `disk` module describes the disk ROM, its WD2793 and the drive.
+//!
 //! # Sound beyond the PSG
 //!
 //! MSX-MUSIC (a YM2413 on ports `$7C`/`$7D`), the FM-PAC cartridge and the
 //! SCC cartridges are described in the `sound` module. Their output is mixed
 //! with the PSG's by [`MsxState::end_audio_frame`].
 
+pub use disk::{BuiltInDrive, Disk, DiskInterface};
 pub use emu198x_gi_ay_3_8912::{Ay3_8912, AyWriteRecord, AyWriteWatch};
 pub use emu198x_intel_8255::Ppi8255;
 pub use emu198x_konami_scc::Scc;
@@ -121,6 +126,7 @@ pub use recording::Recording;
 use serde::{Deserialize, Serialize};
 
 pub mod cas;
+pub mod disk;
 pub mod recording;
 mod sound;
 pub use sound::FM_PAC_SRAM_SIZE;
@@ -607,6 +613,10 @@ pub struct MsxState {
     /// A blank tape in the recorder, in place of one to play.
     #[serde(skip)]
     recording: Option<Recording>,
+    /// The disk ROM, its controller and drive. The runtime saves it after the
+    /// machine, so snapshots from before it existed still load.
+    #[serde(skip)]
+    disk: Option<DiskInterface>,
 }
 
 // A callback can own mutable host state. Poison it on panic so a caller
@@ -671,7 +681,29 @@ impl MsxState {
             expansion: ExpansionMixer::default(),
             deck: TapePlayer::new(),
             recording: None,
+            disk: None,
         }
+    }
+
+    /// The disk interface, if one is fitted.
+    #[must_use]
+    pub fn disk_interface(&self) -> Option<&DiskInterface> {
+        self.disk.as_ref()
+    }
+
+    /// The disk interface, to fit, remove or put a disk in.
+    pub fn disk_interface_mut(&mut self) -> &mut Option<DiskInterface> {
+        &mut self.disk
+    }
+
+    /// The disk interface, if page `addr` is in its slot.
+    fn disk_at(&mut self, addr: u16) -> Option<&mut DiskInterface> {
+        self.disk.as_ref()?;
+        if self.subslot_register(addr).is_some() {
+            return None;
+        }
+        let slot = self.resolve_slot(addr);
+        self.disk.as_mut().filter(|disk| disk.slot() == slot)
     }
 
     /// Fit MSX-MUSIC: the FM-BIOS `rom` at `$4000-$7FFF` in `slot`, and a
@@ -901,8 +933,13 @@ impl MsxState {
     fn handle_bus(&mut self) {
         match self.cpu.bus_request() {
             Some(BusOp::MemRead) => {
-                self.cpu.data_in = self.mem_read(self.cpu.addr);
-                self.mem_read_side_effects(self.cpu.addr);
+                let addr = self.cpu.addr;
+                if let Some(disk) = self.disk_at(addr) {
+                    self.cpu.data_in = disk.read(addr);
+                } else {
+                    self.cpu.data_in = self.mem_read(addr);
+                    self.mem_read_side_effects(addr);
+                }
             }
             Some(BusOp::MemWrite) => {
                 self.mem_write(self.cpu.addr, self.cpu.data);
@@ -965,6 +1002,8 @@ impl MsxState {
             self.bios_rom.get(addr as usize).copied().unwrap_or(0xFF)
         } else if let Some(value) = self.msx2_read(slot, addr) {
             value
+        } else if let Some(disk) = self.disk.as_ref().filter(|disk| disk.slot() == slot) {
+            disk.peek(addr)
         } else if let Some(value) = self
             .msx_music
             .as_ref()
@@ -1000,6 +1039,10 @@ impl MsxState {
     fn mem_write(&mut self, addr: u16, value: u8) {
         if let Some(primary) = self.subslot_register(addr) {
             self.subslots[primary] = value;
+            return;
+        }
+        if let Some(disk) = self.disk_at(addr) {
+            disk.write(addr, value);
             return;
         }
         let slot = self.resolve_slot(addr);
@@ -1519,6 +1562,10 @@ impl Z80Machine for MsxState {
                 parts.rtc_phase -= CPU_CLOCK_HZ;
                 parts.rtc.tick();
             }
+        }
+
+        if let Some(disk) = &mut self.disk {
+            disk.tick();
         }
 
         if self.deck.is_playing() && self.cassette_motor_on() {

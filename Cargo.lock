@@ -249,10 +249,12 @@ dependencies = [
  "emu198x-tape-playback",
  "emu198x-test-skip",
  "emu198x-ti-tms9918",
+ "emu198x-western-digital-wd1770",
  "emu198x-yamaha-v9938",
  "emu198x-yamaha-ym2413",
  "emu198x-z80-cadence",
  "emu198x-zilog-z80",
+ "format198x-fat12",
  "format198x-microsoft-msx-cassette",
  "postcard",
  "serde",
@@ -404,6 +406,7 @@ dependencies = [
  "emu198x-test-skip",
  "emu198x-ti-tms9918",
  "emu198x-zilog-z80",
+ "format198x-fat12",
  "format198x-microsoft-msx-cassette",
  "postcard",
  "serde",
@@ -452,6 +455,15 @@ checksum = "7d155af0261798c015b8fc55fb0c2b5f7de4f0fb4e9259dc7eeecbbcfa950374"
 dependencies = [
  "serde",
  "serde-big-array",
+]
+
+[[package]]
+name = "emu198x-western-digital-wd1770"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "089f914fe3e792fcacd33746d814f88d86c6e37cadf835afa5eae93f967249c3"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -518,6 +530,12 @@ name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
+
+[[package]]
+name = "format198x-fat12"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31f1426aaf1707f27f9c75776f31dc21e6627b6729a2c28763a381148d87550f"
 
 [[package]]
 name = "format198x-microsoft-msx-cassette"

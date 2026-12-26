@@ -29,6 +29,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+format198x-fat12 = "0.1.0"
 format198x-microsoft-msx-cassette = "0.1.0"
 sha2 = { workspace = true }
 emu198x-test-skip = "0.1"

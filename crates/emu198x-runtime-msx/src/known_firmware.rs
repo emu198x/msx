@@ -5,7 +5,7 @@
 
 use emu198x_shell::{DumpPart, KnownFirmware};
 
-use crate::profiles::{BIOS_FIRMWARE_ID, Model, SUB_ROM_FIRMWARE_ID};
+use crate::profiles::{BIOS_FIRMWARE_ID, DISK_ROM_FIRMWARE_ID, Model, SUB_ROM_FIRMWARE_ID};
 
 const HB10P: &[KnownFirmware] = &[KnownFirmware::new(
     BIOS_FIRMWARE_ID,
@@ -62,6 +62,14 @@ const VG8235_00: &[KnownFirmware] = &[
             "8235_00.u49",
             0x4000,
             "c289dad246364e2dd716c457ca5eecf98e76c9ab",
+        )],
+    ),
+    KnownFirmware::new(
+        DISK_ROM_FIRMWARE_ID,
+        &[DumpPart::whole(
+            "8235_00.u50",
+            0x4000,
+            "7ce255ab63ba79f81d8b83d66f1108062d0b61f1",
         )],
     ),
 ];
