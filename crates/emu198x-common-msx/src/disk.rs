@@ -178,6 +178,12 @@ impl DiskInterface {
         self.slot
     }
 
+    /// Whether `addr` in `slot` is this interface's. It has only the middle two
+    /// pages: the HB-F1XD's SUB-ROM is in the first page of the same slot.
+    pub(crate) fn answers(&self, slot: SlotAddress, addr: u16) -> bool {
+        self.slot == slot && (0x4000..0xC000).contains(&addr)
+    }
+
     /// The disk ROM.
     #[must_use]
     pub fn rom(&self) -> &[u8] {
@@ -399,6 +405,26 @@ mod tests {
             }
         }
         panic!("the command never finished");
+    }
+
+    #[test]
+    fn it_answers_only_in_the_middle_two_pages_of_its_slot() {
+        let slot = SlotAddress::expanded(3, 0);
+        let drive = BuiltInDrive {
+            slot,
+            double_sided: true,
+        };
+        let drive = DiskInterface::new(drive, vec![0; DISK_ROM_SIZE]).expect("a 16 KB ROM");
+        for (address, answers) in [
+            (0x0000, false),
+            (0x3FFF, false),
+            (0x4000, true),
+            (0xBFFF, true),
+            (0xC000, false),
+        ] {
+            assert_eq!(drive.answers(slot, address), answers, "{address:04X}");
+            assert!(!drive.answers(SlotAddress::expanded(3, 3), address));
+        }
     }
 
     #[test]

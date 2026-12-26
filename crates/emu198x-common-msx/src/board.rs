@@ -11,6 +11,7 @@ pub enum MsxHardware {
     SonyHb10,
     PhilipsVg8235,
     SonyHbF1,
+    SonyHbF1Xd,
     PanasonicFsA1,
 }
 /// Construction policy owned by one manufacturer board crate.
