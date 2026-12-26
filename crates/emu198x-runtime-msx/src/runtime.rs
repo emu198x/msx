@@ -1,7 +1,7 @@
 //! Runtime wrapper for the MSX1 and MSX2 machines.
 
 use crate::machine::MsxMachine as Msx;
-use emu198x_common_msx::{MapperType, detect_mapper};
+use emu198x_common_msx::{MapperType, Recording, detect_mapper};
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FirmwareSet, FramePacket, HostIo, MachineCore,
     MachineError, MachineProfile, MachineTime, MediaKind, MediaSet, MediaTransportAction,
@@ -73,6 +73,8 @@ pub struct MsxRuntime {
     /// Kept here because a reset builds a new machine, and a tape may arrive
     /// before the firmware does.
     tape: Option<Vec<TapeSpan>>,
+    /// A blank tape, only while there is no machine to hold it.
+    recording: Option<Recording>,
     time: MachineTime,
     rgba_framebuffer: Vec<u8>,
     rgba_width: u32,
@@ -98,6 +100,7 @@ impl MsxRuntime {
             cart2_bytes: None,
             cart2_mapper: MapperType::Plain,
             tape: None,
+            recording: None,
             time: MachineTime::default(),
             rgba_framebuffer: Vec::new(),
             rgba_width: 0,
@@ -205,6 +208,36 @@ impl MsxRuntime {
             machine.insert_tape(spans.clone());
         }
         self.tape = Some(spans);
+        self.recording = None;
+    }
+
+    /// Put a blank tape in the cassette recorder, with RECORD pressed.
+    pub fn insert_blank_tape(&mut self) {
+        self.tape = None;
+        if let Some(machine) = self.machine.as_mut() {
+            machine.insert_blank_tape();
+        } else {
+            self.recording = Some(Recording::new(false));
+        }
+    }
+
+    /// The blank tape in the recorder, with what has been saved on it.
+    #[must_use]
+    pub fn recording(&self) -> Option<&Recording> {
+        self.machine
+            .as_ref()
+            .and_then(Msx::recording)
+            .or(self.recording.as_ref())
+    }
+
+    /// What the MSX has saved on a blank tape, as a `.cas` image. `None` if the
+    /// tape isn't blank, or nothing has been saved. The tape is left as it was.
+    ///
+    /// # Errors
+    ///
+    /// Returns why a `.cas` image can't hold the recording.
+    pub fn flush_tape_image(&self) -> Result<Option<Vec<u8>>, String> {
+        self.recording().map_or(Ok(None), Recording::to_cas)
     }
 
     /// The wrapped machine when BIOS has been loaded.
@@ -249,6 +282,7 @@ impl MsxRuntime {
     /// dimensions exactly as `rebuild_machine` does, so `blank()`'s empty
     /// buffer is grown before the first draw.
     pub(crate) fn set_machine(&mut self, machine: Option<Msx>) {
+        self.recording = None;
         self.tape = machine
             .as_ref()
             .map(Msx::tape)
@@ -289,6 +323,9 @@ impl MsxRuntime {
     /// cartridge bytes. Called after firmware / region / reset changes. An
     /// MSX2 waits for both of its ROMs.
     fn rebuild_machine(&mut self) {
+        if let Some(tape) = self.machine.as_mut().and_then(|m| m.recording_mut().take()) {
+            self.recording = Some(tape);
+        }
         let Some(bios) = self.bios_bytes.clone() else {
             self.machine = None;
             return;
@@ -313,6 +350,7 @@ impl MsxRuntime {
         if let Some(spans) = self.tape.clone() {
             machine.insert_tape(spans);
         }
+        *machine.recording_mut() = self.recording.take();
         let width = machine.framebuffer_width();
         let height = machine.framebuffer_height();
         self.rgba_width = width;
@@ -402,6 +440,9 @@ impl emu198x_shell::FamilyRuntime for MsxRuntime {
         }
         if let Some(spans) = &self.tape {
             replacement.insert_tape(spans.clone());
+        }
+        if let Some(machine) = &mut replacement.machine {
+            *machine.recording_mut() = self.recording().cloned();
         }
         Ok(replacement)
     }
@@ -510,6 +551,10 @@ impl MachineCore for MsxRuntime {
                 ("cartridge-2", MediaKind::Cartridge) => {
                     self.insert_cartridge2(image.bytes.to_vec(), detect_mapper(image.bytes));
                 }
+                // A writable tape with nothing on it is one to save on.
+                ("tape-1", MediaKind::Tape) if image.writable && image.bytes.is_empty() => {
+                    self.insert_blank_tape();
+                }
                 ("tape-1", MediaKind::Tape) => {
                     let spans =
                         emu198x_common_msx::cas::cas_to_stream(image.bytes).map_err(|reason| {
@@ -557,7 +602,9 @@ impl MachineCore for MsxRuntime {
         match slot {
             "tape-1" => {
                 self.tape = None;
+                self.recording = None;
                 if let Some(machine) = self.machine.as_mut() {
+                    *machine.recording_mut() = None;
                     *machine.tape_mut() = TapePlayer::new();
                 }
                 Ok(())
@@ -572,7 +619,8 @@ impl MachineCore for MsxRuntime {
     }
 
     /// The recorder's PLAY and STOP keys. PLAY is down when a tape goes in, and
-    /// the tape moves when the MSX also runs the motor.
+    /// the tape moves when the MSX also runs the motor. With a blank tape, Start
+    /// presses RECORD too.
     fn command(&mut self, command: &ControlCommand) -> Result<(), MachineError> {
         if let ControlCommand::MediaTransport(command) = command {
             if command.slot != "tape-1" {
@@ -580,21 +628,27 @@ impl MachineCore for MsxRuntime {
                     slot: command.slot.as_ref().to_owned(),
                 });
             }
-            let deck = self
+            let machine = self
                 .machine
                 .as_mut()
                 .ok_or_else(|| MachineError::MissingFirmware {
                     id: BIOS_FIRMWARE_ID.to_owned(),
-                })?
-                .tape_mut();
-            match command.action {
-                MediaTransportAction::Start => deck.play(),
-                MediaTransportAction::Stop => deck.stop(),
+                })?;
+            let start = match command.action {
+                MediaTransportAction::Start => true,
+                MediaTransportAction::Stop => false,
                 _ => {
                     return Err(MachineError::UnsupportedOperation {
                         operation: "media-transport",
                     });
                 }
+            };
+            if let Some(tape) = machine.recording_mut() {
+                tape.set_recording(start);
+            } else if start {
+                machine.tape_mut().play();
+            } else {
+                machine.tape_mut().stop();
             }
             return Ok(());
         }

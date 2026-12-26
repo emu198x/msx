@@ -238,6 +238,18 @@ impl<B: MsxBoard> MsxCore<B> {
     pub fn insert_tape(&mut self, spans: Vec<TapeSpan>) {
         self.state.insert_tape(spans)
     }
+    /// Delegate to the shared MSX state.
+    pub fn insert_blank_tape(&mut self) {
+        self.state.insert_blank_tape()
+    }
+    /// Delegate to the shared MSX state.
+    pub fn recording(&self) -> Option<&Recording> {
+        self.state.recording()
+    }
+    /// Delegate to the shared MSX state.
+    pub fn recording_mut(&mut self) -> &mut Option<Recording> {
+        self.state.recording_mut()
+    }
     /// Delegate to the original hardware state.
     pub fn tape(&self) -> &TapePlayer {
         self.state.tape()
