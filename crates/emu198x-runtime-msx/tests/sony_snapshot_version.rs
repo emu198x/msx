@@ -3,8 +3,8 @@ use emu198x_runtime_msx::{Model, MsxRuntime};
 use emu198x_shell::{MachineCore, MachineError};
 use sha2::{Digest, Sha256};
 #[test]
-fn all_nine_boards_keep_the_selected_version_and_reject_other_versions_atomically() {
-    assert_eq!(Model::ALL.len(), 9);
+fn all_ten_boards_keep_the_selected_version_and_reject_other_versions_atomically() {
+    assert_eq!(Model::ALL.len(), 10);
     for model in Model::ALL {
         let mut r = MsxRuntime::blank(model);
         let expected = if model == Model::SonyHb10p { 11 } else { 10 };

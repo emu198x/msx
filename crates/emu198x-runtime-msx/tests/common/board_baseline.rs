@@ -117,23 +117,25 @@ fn prepared(model: Model) -> MsxRuntime {
 }
 pub fn all(root: &Path, capture: bool) -> Result<(), Box<dyn Error>> {
     let mut checked = 0;
-    let mut sony_checked = 0;
+    let mut without_v10_checked = 0;
     for model in Model::ALL {
-        if model == Model::SonyHb10p {
-            // This owner's corrected topology explicitly rejects v10.
-            // Its immutable specimens and current continuation are checked below.
+        if matches!(model, Model::SonyHb10p | Model::SonyHbF1Xd) {
+            // The HB-10P's corrected topology explicitly rejects v10. Its
+            // immutable specimens and current continuation are checked below.
+            // The HB-F1XD came after the v10 specimens were made.
             assert!(!capture, "never regenerate original Sony v10 specimens");
 
-            let mut original = prepared(Model::SonyHb10p);
+            let mut original = prepared(model);
             let saved = original.snapshot()?;
             let (version, _) = postcard::take_from_bytes::<u16>(&saved)?;
-            assert_eq!(version, 11);
+            let current = if model == Model::SonyHb10p { 11 } else { 10 };
+            assert_eq!(version, current);
             let expected = continued(&mut original)?;
-            let mut restored = MsxRuntime::blank(Model::SonyHb10p);
+            let mut restored = MsxRuntime::blank(model);
             restored.restore(&saved)?;
             assert_eq!(restored.snapshot()?, saved);
             assert_eq!(continued(&mut restored)?, expected);
-            sony_checked += 1;
+            without_v10_checked += 1;
             continue;
         }
         checked += 1;
@@ -169,6 +171,6 @@ pub fn all(root: &Path, capture: bool) -> Result<(), Box<dyn Error>> {
         }
     }
     assert_eq!(checked, 8, "every unaffected named v10 board ran");
-    assert_eq!(sony_checked, 1, "corrected Sony v11 case ran");
+    assert_eq!(without_v10_checked, 2, "HB-10P and HB-F1XD ran");
     Ok(())
 }

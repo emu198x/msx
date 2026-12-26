@@ -8,6 +8,7 @@ use emu198x_machine_philips_vg_8235_00::Msx as PhilipsVg8235;
 use emu198x_machine_sony_hb_10::Msx as SonyHb10;
 use emu198x_machine_sony_hb_10p::Msx as SonyHb10p;
 use emu198x_machine_sony_hb_f1::Msx as SonyHbF1;
+use emu198x_machine_sony_hb_f1xd::Msx as SonyHbF1Xd;
 use emu198x_machine_toshiba_hx_10::Msx as ToshibaHx10;
 use emu198x_machine_yamaha_cx5m::Msx as YamahaCx5m;
 use emu198x_zilog_z80::Z80Stepper;
@@ -22,6 +23,7 @@ pub enum MsxMachine {
     PhilipsVg8235(PhilipsVg8235),
     SonyHbF1(SonyHbF1),
     PanasonicFsA1(PanasonicFsA1),
+    SonyHbF1Xd(SonyHbF1Xd),
 }
 macro_rules! dispatch {
     ($s:expr,$m:ident=>$body:expr) => {
@@ -35,6 +37,7 @@ macro_rules! dispatch {
             MsxMachine::PhilipsVg8235($m) => $body,
             MsxMachine::SonyHbF1($m) => $body,
             MsxMachine::PanasonicFsA1($m) => $body,
+            MsxMachine::SonyHbF1Xd($m) => $body,
         }
     };
 }
@@ -64,6 +67,7 @@ impl MsxMachine {
             Model::PhilipsVg8235 => PhilipsVg8235::try_new(bios, sub).map(Self::PhilipsVg8235),
             Model::SonyHbF1 => SonyHbF1::try_new(bios, sub).map(Self::SonyHbF1),
             Model::PanasonicFsA1 => PanasonicFsA1::try_new(bios, sub).map(Self::PanasonicFsA1),
+            Model::SonyHbF1Xd => SonyHbF1Xd::try_new(bios, sub).map(Self::SonyHbF1Xd),
         }
     }
     /// Bind original state using its existing named model ID.
@@ -78,6 +82,7 @@ impl MsxMachine {
             Model::PhilipsVg8235 => PhilipsVg8235::from_state(state).map(Self::PhilipsVg8235),
             Model::SonyHbF1 => SonyHbF1::from_state(state).map(Self::SonyHbF1),
             Model::PanasonicFsA1 => PanasonicFsA1::from_state(state).map(Self::PanasonicFsA1),
+            Model::SonyHbF1Xd => SonyHbF1Xd::from_state(state).map(Self::SonyHbF1Xd),
         }
     }
     /// Fit the board's disk ROM, and with it the controller and drive.

@@ -91,7 +91,7 @@ fn every_msx2_model_boots_cbios_to_its_screen() {
         .into_iter()
         .filter(|model| model.is_msx2())
         .collect();
-    assert_eq!(models.len(), 3, "all three named MSX2 boards must run");
+    assert_eq!(models.len(), 4, "all four named MSX2 boards must run");
     for model in models {
         let bios = match model.region() {
             emu198x_shell::Region::Pal => pal.clone(),
