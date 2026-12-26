@@ -8,9 +8,11 @@
 //!
 //! A tape in the cassette recorder follows the envelope, with its position. With
 //! no tape there is nothing there, so a snapshot from before the recorder existed
-//! still loads, and the version has not changed.
+//! still loads, and the version has not changed. A blank tape follows that, with
+//! what has been saved on it.
 
 use crate::machine::MsxMachine as Msx;
+use emu198x_common_msx::Recording;
 use emu198x_shell::{MachineCore, MachineError, MachineTime};
 use emu198x_tape_playback::TapePlayer;
 use serde::{Deserialize, Serialize};
@@ -74,8 +76,14 @@ pub(crate) fn encode(runtime: &MsxRuntime) -> Result<Vec<u8>, MachineError> {
         reason: format!("encode failed: {reason}"),
     };
     let mut bytes = postcard::to_allocvec(&snapshot).map_err(failed)?;
-    if let Some(deck) = runtime.machine().map(Msx::tape).filter(|d| d.has_tape()) {
-        bytes.extend(postcard::to_allocvec(deck).map_err(failed)?);
+    if let Some(machine) = runtime.machine() {
+        let recording = machine.recording();
+        if machine.tape().has_tape() || recording.is_some() {
+            bytes.extend(postcard::to_allocvec(machine.tape()).map_err(failed)?);
+        }
+        if let Some(tape) = recording {
+            bytes.extend(postcard::to_allocvec(tape).map_err(failed)?);
+        }
     }
     Ok(bytes)
 }
@@ -97,10 +105,15 @@ pub(crate) fn decode(runtime: &mut MsxRuntime, bytes: &[u8]) -> Result<(), Machi
     };
     let (snapshot, tape) =
         postcard::take_from_bytes::<MsxRuntimeSnapshotV5>(bytes).map_err(failed)?;
-    let tape: TapePlayer = if tape.is_empty() {
-        TapePlayer::new()
+    let (tape, blank) = if tape.is_empty() {
+        (TapePlayer::new(), tape)
     } else {
-        postcard::from_bytes(tape).map_err(failed)?
+        postcard::take_from_bytes(tape).map_err(failed)?
+    };
+    let recording: Option<Recording> = if blank.is_empty() {
+        None
+    } else {
+        Some(postcard::from_bytes(blank).map_err(failed)?)
     };
     debug_assert_eq!(snapshot.version, expected);
     if crate::Model::is_retired_id(&snapshot.model_id) {
@@ -128,6 +141,7 @@ pub(crate) fn decode(runtime: &mut MsxRuntime, bytes: &[u8]) -> Result<(), Machi
     if let Some(machine) = &mut machine {
         machine.cpu_mut().rehydrate_walker_sequence();
         *machine.tape_mut() = tape;
+        *machine.recording_mut() = recording;
     }
     runtime.set_time(MachineTime::new(snapshot.time));
     runtime.set_machine(machine);

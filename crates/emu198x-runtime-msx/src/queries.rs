@@ -1,6 +1,7 @@
 //! Family-owned query surface for the MSX1 runtime.
 
 use crate::machine::MsxMachine as Msx;
+use emu198x_common_msx::Recording;
 use emu198x_shell::{QueryError, QueryResult, SessionQueryProvider};
 use serde_json::json;
 
@@ -40,6 +41,8 @@ pub(crate) const MSX_QUERY_PATHS: &[&str] = &[
     "tape.motor_on",
     "tape.playing",
     "tape.progress",
+    "tape.recorded_half_waves",
+    "tape.recording",
     "tape.span_count",
     "tape.span_countdown",
     "tape.span_index",
@@ -164,6 +167,14 @@ impl SessionQueryProvider<MsxRuntime> for MsxSessionQueryProvider {
             "tape.motor_on" => json!(loaded_machine(machine, path)?.cassette_motor_on()),
             "tape.playing" => json!(loaded_machine(machine, path)?.tape().is_playing()),
             "tape.progress" => json!(loaded_machine(machine, path)?.tape().progress()),
+            "tape.recorded_half_waves" => {
+                let tape = loaded_machine(machine, path)?.recording();
+                json!(tape.map_or(0, Recording::half_waves))
+            }
+            "tape.recording" => {
+                let tape = loaded_machine(machine, path)?.recording();
+                json!(tape.is_some_and(Recording::is_recording))
+            }
             "tape.span_count" => json!(loaded_machine(machine, path)?.tape().span_count()),
             "tape.span_countdown" => {
                 json!(loaded_machine(machine, path)?.tape().span_countdown())

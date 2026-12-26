@@ -117,9 +117,11 @@ pub use emu198x_yamaha_v9938::{Mode as V9938Mode, V9938};
 pub use emu198x_yamaha_ym2413::Ym2413;
 use emu198x_z80_cadence::Z80Machine;
 pub use emu198x_zilog_z80::{BusOp, Z80};
+pub use recording::Recording;
 use serde::{Deserialize, Serialize};
 
 pub mod cas;
+pub mod recording;
 mod sound;
 pub use sound::FM_PAC_SRAM_SIZE;
 use sound::{CartridgeSound, ExpansionMixer, MsxMusic};
@@ -602,6 +604,9 @@ pub struct MsxState {
     /// of the machine leaves it out and the runtime keeps it alongside.
     #[serde(skip)]
     deck: TapePlayer,
+    /// A blank tape in the recorder, in place of one to play.
+    #[serde(skip)]
+    recording: Option<Recording>,
 }
 
 // A callback can own mutable host state. Poison it on panic so a caller
@@ -665,6 +670,7 @@ impl MsxState {
             msx_music: None,
             expansion: ExpansionMixer::default(),
             deck: TapePlayer::new(),
+            recording: None,
         }
     }
 
@@ -1293,8 +1299,28 @@ impl MsxState {
     /// Put a tape in the recorder, rewound, with PLAY pressed. It waits for the
     /// MSX to start the motor. [`cas::cas_to_stream`] makes the spans.
     pub fn insert_tape(&mut self, spans: Vec<TapeSpan>) {
+        self.recording = None;
         self.deck.load_stream(spans);
         self.deck.play();
+    }
+
+    /// Put a blank tape in the recorder, with RECORD pressed. It records what the
+    /// MSX saves while the motor runs.
+    pub fn insert_blank_tape(&mut self) {
+        self.deck = TapePlayer::new();
+        self.recording = Some(Recording::new(self.cassette_output()));
+    }
+
+    /// The blank tape in the recorder, with what has been saved on it.
+    #[must_use]
+    pub fn recording(&self) -> Option<&Recording> {
+        self.recording.as_ref()
+    }
+
+    /// The blank tape, to press the recorder's keys, or to move the tape to
+    /// another machine.
+    pub fn recording_mut(&mut self) -> &mut Option<Recording> {
+        &mut self.recording
     }
 
     /// The cassette recorder.
@@ -1497,6 +1523,13 @@ impl Z80Machine for MsxState {
 
         if self.deck.is_playing() && self.cassette_motor_on() {
             self.deck.advance_tstates(1);
+        }
+        if self.recording.as_ref().is_some_and(Recording::is_recording) && self.cassette_motor_on()
+        {
+            let level = self.cassette_output();
+            if let Some(tape) = &mut self.recording {
+                tape.tick(level);
+            }
         }
 
         self.cpu_tstates += 1;

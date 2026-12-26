@@ -245,6 +245,18 @@ impl MsxMachine {
         dispatch!(self,m=>m.insert_tape(spans))
     }
     /// Delegate to the active concrete board.
+    pub fn insert_blank_tape(&mut self) {
+        dispatch!(self,m=>m.insert_blank_tape())
+    }
+    /// Delegate to the active concrete board.
+    pub fn recording(&self) -> Option<&Recording> {
+        dispatch!(self,m=>m.recording())
+    }
+    /// Delegate to the active concrete board.
+    pub fn recording_mut(&mut self) -> &mut Option<Recording> {
+        dispatch!(self,m=>m.recording_mut())
+    }
+    /// Delegate to the active concrete board.
     pub fn tape(&self) -> &TapePlayer {
         dispatch!(self,m=>m.tape())
     }
