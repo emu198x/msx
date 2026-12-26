@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.0](https://github.com/emu198x/msx/compare/emu198x-common-msx-v0.53.8...emu198x-common-msx-v0.54.0) - 2026-12-26
+
+### Added
+
+- [**breaking**] let the disk drive share a slot with the SUB-ROM
+
 ## [0.53.8](https://github.com/emu198x/msx/compare/emu198x-common-msx-v0.53.7...emu198x-common-msx-v0.53.8) - 2026-12-26
 
 ### Fixed
