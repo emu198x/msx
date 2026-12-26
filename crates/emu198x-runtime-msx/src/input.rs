@@ -143,6 +143,7 @@ pub(crate) fn key_to_matrix(name: &str) -> Option<(usize, u8)> {
         "," | "comma" => (2, 2),
         "." | "period" => (2, 3),
         "/" | "slash" => (2, 4),
+        "dead" => (2, 5),
         "a" => (2, 6),
         "b" => (2, 7),
         // Row 3
