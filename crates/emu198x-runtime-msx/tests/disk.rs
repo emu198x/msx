@@ -1,6 +1,6 @@
 //! The VG-8235's disk drive: its slot, and what a reset, a change of model and a
-//! snapshot keep. The last test has the real disk ROM save a program and load it
-//! back:
+//! snapshot keep. The last two tests have the real disk ROM save a program and
+//! load it back, and format a disk:
 //!
 //! ```text
 //! cargo test --release -p emu198x-runtime-msx --test disk -- --ignored
@@ -201,9 +201,8 @@ fn type_line(session: &mut HeadlessSession<MsxRuntime>, line: &str) {
     session.run_frames(150).expect("run");
 }
 
-#[test]
-#[ignore = "FIXTURE: needs the VG-8235/00 ROMs in EMU198X_MSX_VG8235_ROM_DIR — run with --ignored"]
-fn the_real_disk_rom_saves_and_loads() {
+/// A VG-8235 with its real ROMs and a disk in, waiting in Disk BASIC.
+fn disk_basic(image: &[u8]) -> HeadlessSession<MsxRuntime> {
     let dir = std::path::PathBuf::from(
         std::env::var_os("EMU198X_MSX_VG8235_ROM_DIR").expect("the ROM folder"),
     );
@@ -217,10 +216,36 @@ fn the_real_disk_rom_saves_and_loads() {
         &firmware(&bios, &sub_rom, Some(&disk_rom)),
     )
     .expect("runtime");
-    load(&mut runtime, &[], true).expect("a blank disk");
+    load(&mut runtime, image, true).expect("a disk");
     let mut session = HeadlessSession::new(runtime, Model::PhilipsVg8235.frame_ticks());
     session.run_frames(900).expect("run");
+    session
+}
 
+#[test]
+#[ignore = "FIXTURE: needs the VG-8235/00 ROMs in EMU198X_MSX_VG8235_ROM_DIR — run with --ignored"]
+fn the_real_disk_rom_formats_a_disk() {
+    const JUNK: [u8; 512] = [0x11; 512];
+    let mut session = disk_basic(&JUNK.repeat(720));
+    type_line(&mut session, "CALL FORMAT");
+    type_line(&mut session, "A");
+    type_line(&mut session, " ");
+    session.run_frames(1900).expect("run");
+    let image = session.machine().disk().expect("a disk").data();
+    assert!(image.chunks(512).all(|sector| sector != JUNK));
+
+    type_line(&mut session, "10 REM SAVED ON DISK");
+    type_line(&mut session, "SAVE\"PROGRAM\",A");
+    let image = session.machine().disk().expect("a disk").data();
+    let disk = format198x_fat12::Disk::read(image).expect("a good disk");
+    assert_eq!(disk.files.len(), 1);
+    assert_eq!(disk.files[0].full_name(), "PROGRAM");
+}
+
+#[test]
+#[ignore = "FIXTURE: needs the VG-8235/00 ROMs in EMU198X_MSX_VG8235_ROM_DIR — run with --ignored"]
+fn the_real_disk_rom_saves_and_loads() {
+    let mut session = disk_basic(&[]);
     type_line(&mut session, "10 REM SAVED ON DISK");
     type_line(&mut session, "SAVE\"PROGRAM\",A");
     for start in [0xC000_u16, 0xC100, 0xC200] {
