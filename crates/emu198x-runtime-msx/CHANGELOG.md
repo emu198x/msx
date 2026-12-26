@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.5](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.54.4...emu198x-runtime-msx-v0.54.5) - 2026-12-26
+
+### Dependencies
+
+- updated the following local packages: emu198x-common-msx, emu198x-machine-mitsubishi-ml-f80, emu198x-machine-mitsubishi-ml-fx1, emu198x-machine-panasonic-fs-a1, emu198x-machine-philips-vg-8235-00, emu198x-machine-sony-hb-10, emu198x-machine-sony-hb-10p, emu198x-machine-sony-hb-f1, emu198x-machine-toshiba-hx-10, emu198x-machine-yamaha-cx5m
+
 ## [0.54.4](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.54.3...emu198x-runtime-msx-v0.54.4) - 2026-12-26
 
 ### Fixed
