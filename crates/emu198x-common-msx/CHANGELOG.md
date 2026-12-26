@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.7](https://github.com/emu198x/msx/compare/emu198x-common-msx-v0.53.6...emu198x-common-msx-v0.53.7) - 2026-12-26
+
+### Added
+
+- give the Philips VG-8235 its disk drive
+
 ## [0.53.6](https://github.com/emu198x/msx/compare/emu198x-common-msx-v0.53.5...emu198x-common-msx-v0.53.6) - 2026-12-26
 
 ### Added
