@@ -10,13 +10,17 @@ fn fixture(id: &str) -> Vec<u8> {
     .expect("original save")
 }
 fn current_or_retained(model: Model) -> Vec<u8> {
-    if model != Model::SonyHb10p {
+    // The HB-F1XD came after the retained saves were made.
+    if !matches!(model, Model::SonyHb10p | Model::SonyHbF1Xd) {
         return fixture(model.variant_id());
     }
     let mut r = MsxRuntime::blank(model);
     let mut rom = vec![0; 32768];
     rom[..2].copy_from_slice(&[0xf3, 0x76]);
     r.set_bios(rom).expect("current occupied Sony");
+    if model.is_msx2() {
+        r.set_sub_rom(vec![0; 16384]).expect("SUB-ROM");
+    }
     r.snapshot().expect("v11 Sony state")
 }
 #[test]
@@ -51,6 +55,7 @@ fn all_named_profiles_preserve_their_physical_owner_and_bytes() {
             MsxHardware::PanasonicFsA1,
             "panasonic-fs-a1",
         ),
+        (Model::SonyHbF1Xd, MsxHardware::SonyHbF1Xd, "sony-hb-f1xd"),
     ] {
         let mut r = MsxRuntime::blank(model);
         let old = current_or_retained(model);
@@ -70,6 +75,11 @@ fn wrong_named_envelopes_and_embedded_hardware_reject_atomically() {
             let bytes = current_or_retained(source);
             assert!(r.restore(&bytes).is_err());
             assert_eq!(r.snapshot().expect("unchanged"), initial);
+            // The HB-F1 and HB-F1XD have the same slots, so without a disk ROM
+            // only the name tells their states apart.
+            if source.layout() == target.layout() && source.region() == target.region() {
+                continue;
+            }
             let ((_, time, _), tail) =
                 postcard::take_from_bytes::<(u16, u64, String)>(&bytes).expect("old prefix");
             let (target_version, _) =
@@ -84,7 +94,7 @@ fn wrong_named_envelopes_and_embedded_hardware_reject_atomically() {
 }
 #[test]
 fn all_retired_generic_selections_and_saves_fail_explicitly() {
-    assert_eq!(Model::ALL.len(), 9);
+    assert_eq!(Model::ALL.len(), 10);
     for id in [
         "microsoft-msx1-ntsc",
         "microsoft-msx1-pal",

@@ -1,7 +1,7 @@
 //! MSX family profile catalogue: MSX1 and MSX2.
 
 //!
-//! Nine named manufacturer boards share the runtime. Generic standard/region
+//! Ten named manufacturer boards share the runtime. Generic standard/region
 //! presets are retired. C-BIOS is test firmware, not a physical machine.
 //! Existing board profile IDs and version-10 bytes remain stable. Maker-specific
 //! disk/menu/peripheral and chip-mirroring gaps remain accuracy work.
@@ -36,11 +36,14 @@ pub enum Model {
     /// Panasonic FS-A1: a Japanese MSX2 with 64 KB of plain RAM in subslot
     /// 3-0 and the SUB-ROM in 3-1.
     PanasonicFsA1,
+    /// Sony HB-F1XD: a Japanese MSX2 with a double-sided disk drive, whose ROM
+    /// shares subslot 3-0 with the SUB-ROM, and 64 KB of plain RAM in 3-3.
+    SonyHbF1Xd,
 }
 
 impl Model {
     /// Every model.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::SonyHb10p,
         Self::ToshibaHx10,
         Self::MitsubishiMlF80,
@@ -50,9 +53,10 @@ impl Model {
         Self::PhilipsVg8235,
         Self::SonyHbF1,
         Self::PanasonicFsA1,
+        Self::SonyHbF1Xd,
     ];
     /// Stable selection ids shared by launchers, scripts and menus.
-    pub const VARIANT_IDS: [&'static str; 9] = [
+    pub const VARIANT_IDS: [&'static str; 10] = [
         "sony-hb-10p",
         "toshiba-hx-10",
         "mitsubishi-ml-f80",
@@ -62,6 +66,7 @@ impl Model {
         "philips-vg-8235",
         "sony-hb-f1",
         "panasonic-fs-a1",
+        "sony-hb-f1xd",
     ];
 
     #[must_use]
@@ -104,7 +109,7 @@ impl Model {
     pub const fn is_msx2(self) -> bool {
         matches!(
             self,
-            Self::PhilipsVg8235 | Self::SonyHbF1 | Self::PanasonicFsA1
+            Self::PhilipsVg8235 | Self::SonyHbF1 | Self::PanasonicFsA1 | Self::SonyHbF1Xd
         )
     }
 
@@ -114,6 +119,7 @@ impl Model {
             Self::PhilipsVg8235 => &["vg8235-00_msx2sub.rom", "msx2ext.rom"],
             Self::SonyHbF1 => &["hb-f1_msx2sub.rom", "msx2ext.rom"],
             Self::PanasonicFsA1 => &["fs-a1_msx2sub.rom", "msx2ext.rom"],
+            Self::SonyHbF1Xd => &["hb-f1xd_msx2sub.rom", "msx2ext.rom"],
             _ => &["msx2ext.rom"],
         };
         let candidates: &'static [&'static str] = match self {
@@ -127,6 +133,12 @@ impl Model {
             Self::PhilipsVg8235 => &["vg8235-00_basic-bios2.rom", "msx2.rom"],
             Self::SonyHbF1 => &["hb-f1_basic-bios2.rom", "msx2.rom"],
             Self::PanasonicFsA1 => &["fs-a1_basic-bios2.rom", "msx2.rom"],
+            Self::SonyHbF1Xd => &["hb-f1xd_basic-bios2.rom", "msx2.rom"],
+        };
+        let disk_rom: Option<&'static [&'static str]> = match self {
+            Self::PhilipsVg8235 => Some(&["vg8235-00_disk.rom"]),
+            Self::SonyHbF1Xd => Some(&["hb-f1xd_disk.rom"]),
+            _ => None,
         };
         let mut sources = vec![
             emu198x_shell::FirmwareSource::required(BIOS_FIRMWARE_ID, candidates)
@@ -138,13 +150,10 @@ impl Model {
                     .with_env_var("EMU198X_MSX_SUB_ROM"),
             );
         }
-        if self.built_in_drive().is_some() {
+        if let Some(names) = disk_rom {
             sources.push(
-                emu198x_shell::FirmwareSource::optional(
-                    DISK_ROM_FIRMWARE_ID,
-                    &["vg8235-00_disk.rom"],
-                )
-                .with_env_var("EMU198X_MSX_DISK_ROM"),
+                emu198x_shell::FirmwareSource::optional(DISK_ROM_FIRMWARE_ID, names)
+                    .with_env_var("EMU198X_MSX_DISK_ROM"),
             );
         }
         sources
@@ -157,6 +166,7 @@ impl Model {
             Self::PhilipsVg8235 => {
                 <emu198x_machine_philips_vg_8235_00::Board as MsxBoard>::BUILT_IN_DRIVE
             }
+            Self::SonyHbF1Xd => <emu198x_machine_sony_hb_f1xd::Board as MsxBoard>::BUILT_IN_DRIVE,
             _ => None,
         }
     }
@@ -175,6 +185,7 @@ impl Model {
             Self::PhilipsVg8235 => "philips-vg-8235",
             Self::SonyHbF1 => "sony-hb-f1",
             Self::PanasonicFsA1 => "panasonic-fs-a1",
+            Self::SonyHbF1Xd => "sony-hb-f1xd",
         }
     }
 
@@ -198,6 +209,7 @@ impl Model {
             Self::PhilipsVg8235 => "Philips VG-8235/00",
             Self::SonyHbF1 => "Sony HB-F1",
             Self::PanasonicFsA1 => "Panasonic FS-A1",
+            Self::SonyHbF1Xd => "Sony HB-F1XD",
         }
     }
 
@@ -205,7 +217,9 @@ impl Model {
     #[must_use]
     pub const fn region(self) -> Region {
         match self {
-            Self::SonyHb10 | Self::SonyHbF1 | Self::PanasonicFsA1 => Region::Ntsc,
+            Self::SonyHb10 | Self::SonyHbF1 | Self::PanasonicFsA1 | Self::SonyHbF1Xd => {
+                Region::Ntsc
+            }
             Self::SonyHb10p
             | Self::ToshibaHx10
             | Self::MitsubishiMlF80
@@ -227,6 +241,7 @@ impl Model {
             | Self::PhilipsVg8235
             | Self::SonyHbF1
             | Self::PanasonicFsA1 => 1986,
+            Self::SonyHbF1Xd => 1987,
         }
     }
 
@@ -243,6 +258,7 @@ impl Model {
             Self::PhilipsVg8235 => emu198x_machine_philips_vg_8235_00::Board::layout(),
             Self::SonyHbF1 => emu198x_machine_sony_hb_f1::Board::layout(),
             Self::PanasonicFsA1 => emu198x_machine_panasonic_fs_a1::Board::layout(),
+            Self::SonyHbF1Xd => emu198x_machine_sony_hb_f1xd::Board::layout(),
         }
     }
     /// The fixed physical board selected by this existing profile.
@@ -257,6 +273,7 @@ impl Model {
             Self::PhilipsVg8235 => MsxHardware::PhilipsVg8235,
             Self::SonyHbF1 => MsxHardware::SonyHbF1,
             Self::PanasonicFsA1 => MsxHardware::PanasonicFsA1,
+            Self::SonyHbF1Xd => MsxHardware::SonyHbF1Xd,
         }
     }
 
@@ -361,6 +378,7 @@ pub fn profile_for(model: Model) -> MachineProfile {
             Model::PhilipsVg8235 => MachineId::from("philips-vg-8235-00"),
             Model::SonyHbF1 => MachineId::from("sony-hb-f1"),
             Model::PanasonicFsA1 => MachineId::from("panasonic-fs-a1"),
+            Model::SonyHbF1Xd => MachineId::from("sony-hb-f1xd"),
         },
         profile_id: ProfileId::from(model.profile_id()),
         display_name: model.display_name().into(),
@@ -478,10 +496,10 @@ mod tests {
     }
 
     #[test]
-    fn only_the_vg_8235_has_a_drive_and_it_starts_without_its_rom() {
+    fn two_models_have_a_drive_and_start_without_its_rom() {
         for model in Model::ALL {
             let profile = profile_for(model);
-            let drive = model == Model::PhilipsVg8235;
+            let drive = matches!(model, Model::PhilipsVg8235 | Model::SonyHbF1Xd);
             let slots = &profile.media_slots;
             assert_eq!(slots.iter().any(|slot| slot.id == "disk-1"), drive);
             let rom = profile
@@ -489,6 +507,9 @@ mod tests {
                 .iter()
                 .find(|rom| rom.id == DISK_ROM_FIRMWARE_ID);
             assert_eq!(rom.map(|rom| rom.optional), drive.then_some(true));
+            let sources = model.firmware_sources();
+            let source = sources.iter().any(|rom| rom.id == DISK_ROM_FIRMWARE_ID);
+            assert_eq!(source, drive);
         }
     }
 
@@ -525,6 +546,7 @@ mod tests {
             "philips-vg-8235-00",
             "sony-hb-f1",
             "panasonic-fs-a1",
+            "sony-hb-f1xd",
         ];
         assert_eq!(Model::ALL.len(), ids.len());
         for (model, id) in Model::ALL.into_iter().zip(ids) {

@@ -1,13 +1,17 @@
-//! The VG-8235's disk drive: its slot, and what a reset, a change of model and a
-//! snapshot keep. The last two tests have the real disk ROM save a program and
-//! load it back, and format a disk:
+//! The built-in disk drives: their slots, and what a reset, a change of model
+//! and a snapshot keep. The last tests have the real disk ROMs save a program
+//! and load it back, and format a disk:
 //!
 //! ```text
 //! cargo test --release -p emu198x-runtime-msx --test disk -- --ignored
 //! ```
 //!
-//! It needs `8235_00.u48`, `8235_00.u49` and `8235_00.u50`, the names MAME gives
-//! the BIOS, SUB-ROM and disk ROM, in the folder `EMU198X_MSX_VG8235_ROM_DIR`.
+//! They need the BIOS, SUB-ROM and disk ROM, under the names MAME gives them:
+//!
+//! - `8235_00.u48`, `8235_00.u49` and `8235_00.u50` in the folder
+//!   `EMU198X_MSX_VG8235_ROM_DIR`;
+//! - `f1xdbios.rom.ic27`, `f1xdext.rom.ic27` and `f1xddisk.rom.ic27` in the
+//!   folder `EMU198X_MSX_HBF1XD_ROM_DIR`.
 
 use emu198x_common_msx::disk::blank_disk_image;
 use emu198x_runtime_msx::{
@@ -18,24 +22,27 @@ use emu198x_shell::{
     MediaImage, MediaKind, MediaSet, ResetKind,
 };
 
-/// Fills the disk's first sector with `$5A` through the controller, then stops.
+/// Fills sector 1 of the first track on `side` with `$5A` through the
+/// controller, then stops. `slots` and `subslots` put the drive in page 1 and
+/// RAM in page 3.
 #[rustfmt::skip]
-const WRITE_A_SECTOR: [u8; 48] = [
+const fn write_a_sector(slots: u8, subslots: u8, side: u8) -> [u8; 53] { [
     0xF3,                         // 00 DI
     0x3E, 0x82, 0xD3, 0xAB,       // 01 PPI ports A and C are outputs
-    0x3E, 0xCC, 0xD3, 0xA8,       // 05 slot 3 in pages 1 and 3
-    0x3E, 0x8C, 0x32, 0xFF, 0xFF, // 09 the drive in page 1, RAM in page 3
+    0x3E, slots, 0xD3, 0xA8,      // 05
+    0x3E, subslots, 0x32, 0xFF, 0xFF, // 09
     0x3E, 0xC4, 0x32, 0xFD, 0x7F, // 0E drive A, motor on
-    0x3E, 0x01, 0x32, 0xFA, 0x7F, // 13 sector 1
-    0x3E, 0xA0, 0x32, 0xF8, 0x7F, // 18 Write Sector
-    0x01, 0xFF, 0x7F,             // 1D LD BC,$7FFF
-    0x0A, 0x87,                   // 20 LD A,(BC): ADD A,A
-    0xF2, 0x2E, 0x00,             // 22 JP P,$002E when the command has finished
-    0x38, 0xF9,                   // 25 JR C,$0020 when it wants nothing yet
-    0x3E, 0x5A, 0x32, 0xFB, 0x7F, // 27 the next byte
-    0x18, 0xF2,                   // 2C JR $0020
-    0x18, 0xFE,                   // 2E JR $002E
-];
+    0x3E, side, 0x32, 0xFC, 0x7F, // 13
+    0x3E, 0x01, 0x32, 0xFA, 0x7F, // 18 sector 1
+    0x3E, 0xA0, 0x32, 0xF8, 0x7F, // 1D Write Sector
+    0x01, 0xFF, 0x7F,             // 22 LD BC,$7FFF
+    0x0A, 0x87,                   // 25 LD A,(BC): ADD A,A
+    0xF2, 0x33, 0x00,             // 27 JP P,$0033 when the command has finished
+    0x38, 0xF9,                   // 2A JR C,$0025 when it wants nothing yet
+    0x3E, 0x5A, 0x32, 0xFB, 0x7F, // 2C the next byte
+    0x18, 0xF2,                   // 31 JR $0025
+    0x18, 0xFE,                   // 33 JR $0033
+] }
 
 fn firmware<'a>(bios: &'a [u8], sub_rom: &'a [u8], disk_rom: Option<&'a [u8]>) -> FirmwareSet<'a> {
     let mut set = FirmwareSet::new();
@@ -48,7 +55,7 @@ fn firmware<'a>(bios: &'a [u8], sub_rom: &'a [u8], disk_rom: Option<&'a [u8]>) -
 }
 
 fn runtime(disk_rom: bool) -> MsxRuntime {
-    let mut bios = WRITE_A_SECTOR.to_vec();
+    let mut bios = write_a_sector(0xCC, 0x8C, 0).to_vec();
     bios.resize(0x8000, 0);
     let rom = [0xA5; 0x4000];
     let set = firmware(&bios, &[0; 0x4000], disk_rom.then_some(&rom));
@@ -78,6 +85,28 @@ fn after_writing() -> HeadlessSession<MsxRuntime> {
 #[test]
 fn the_cpu_writes_a_sector_through_the_slot() {
     assert_eq!(first_sector(after_writing().machine()), [0x5A; 512]);
+}
+
+#[test]
+fn the_hb_f1xd_writes_to_the_second_side() {
+    // The drive is in slot 3-0 and RAM in 3-3. The SUB-ROM shares the drive's
+    // slot, so the program carries on there once slot 3 is in page 0.
+    let mut sub_rom = write_a_sector(0xFF, 0xC0, 1).to_vec();
+    sub_rom.resize(0x4000, 0);
+    let mut bios = sub_rom[..9].to_vec();
+    bios.extend([0x18, 0xFE]);
+    bios.resize(0x8000, 0);
+    let set = firmware(&bios, &sub_rom, Some(&[0xA5; 0x4000]));
+    let mut runtime = MsxRuntime::from_firmware(Model::SonyHbF1Xd, &set).expect("runtime");
+    load(&mut runtime, &[], true).expect("a blank disk");
+    let blank = blank_disk_image(true);
+    assert_eq!(runtime.disk().expect("a disk").data(), blank);
+    let mut session = HeadlessSession::new(runtime, Model::SonyHbF1Xd.frame_ticks());
+    session.run_frames(5).expect("run");
+    // A track's two sides are together in the image, nine sectors each.
+    let mut expected = blank;
+    expected[9 * 512..10 * 512].fill(0x5A);
+    assert!(session.machine().disk().expect("a disk").data() == expected);
 }
 
 #[test]
@@ -201,36 +230,40 @@ fn type_line(session: &mut HeadlessSession<MsxRuntime>, line: &str) {
     session.run_frames(150).expect("run");
 }
 
-/// A VG-8235 with its real ROMs and a disk in, waiting in Disk BASIC.
-fn disk_basic(image: &[u8]) -> HeadlessSession<MsxRuntime> {
-    let dir = std::path::PathBuf::from(
-        std::env::var_os("EMU198X_MSX_VG8235_ROM_DIR").expect("the ROM folder"),
-    );
-    let rom = |chip: &str| {
-        let path = dir.join(format!("8235_00.{chip}"));
-        std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+/// A model with its real ROMs and a disk in, waiting in Disk BASIC.
+fn disk_basic(model: Model, image: &[u8]) -> HeadlessSession<MsxRuntime> {
+    let (folder, chips) = if model == Model::SonyHbF1Xd {
+        (
+            "EMU198X_MSX_HBF1XD_ROM_DIR",
+            ["f1xdbios.rom.ic27", "f1xdext.rom.ic27", "f1xddisk.rom.ic27"],
+        )
+    } else {
+        (
+            "EMU198X_MSX_VG8235_ROM_DIR",
+            ["8235_00.u48", "8235_00.u49", "8235_00.u50"],
+        )
     };
-    let (bios, sub_rom, disk_rom) = (rom("u48"), rom("u49"), rom("u50"));
-    let mut runtime = MsxRuntime::from_firmware(
-        Model::PhilipsVg8235,
-        &firmware(&bios, &sub_rom, Some(&disk_rom)),
-    )
-    .expect("runtime");
+    let folder = std::path::PathBuf::from(std::env::var_os(folder).expect("the ROM folder"));
+    let [bios, sub_rom, disk_rom] = chips.map(|chip| {
+        let path = folder.join(chip);
+        std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    });
+    let set = firmware(&bios, &sub_rom, Some(&disk_rom));
+    let mut runtime = MsxRuntime::from_firmware(model, &set).expect("runtime");
     load(&mut runtime, image, true).expect("a disk");
-    let mut session = HeadlessSession::new(runtime, Model::PhilipsVg8235.frame_ticks());
+    let mut session = HeadlessSession::new(runtime, model.frame_ticks());
     session.run_frames(900).expect("run");
     session
 }
 
-#[test]
-#[ignore = "FIXTURE: needs the VG-8235/00 ROMs in EMU198X_MSX_VG8235_ROM_DIR — run with --ignored"]
-fn the_real_disk_rom_formats_a_disk() {
+fn formats_a_disk(model: Model, sectors: usize, answers: &[&str]) {
     const JUNK: [u8; 512] = [0x11; 512];
-    let mut session = disk_basic(&JUNK.repeat(720));
+    let mut session = disk_basic(model, &JUNK.repeat(sectors));
     type_line(&mut session, "CALL FORMAT");
-    type_line(&mut session, "A");
-    type_line(&mut session, " ");
-    session.run_frames(1900).expect("run");
+    for answer in answers {
+        type_line(&mut session, answer);
+    }
+    session.run_frames(3800).expect("run");
     let image = session.machine().disk().expect("a disk").data();
     assert!(image.chunks(512).all(|sector| sector != JUNK));
 
@@ -242,10 +275,8 @@ fn the_real_disk_rom_formats_a_disk() {
     assert_eq!(disk.files[0].full_name(), "PROGRAM");
 }
 
-#[test]
-#[ignore = "FIXTURE: needs the VG-8235/00 ROMs in EMU198X_MSX_VG8235_ROM_DIR — run with --ignored"]
-fn the_real_disk_rom_saves_and_loads() {
-    let mut session = disk_basic(&[]);
+fn saves_and_loads(model: Model) {
+    let mut session = disk_basic(model, &[]);
     type_line(&mut session, "10 REM SAVED ON DISK");
     type_line(&mut session, "SAVE\"PROGRAM\",A");
     for start in [0xC000_u16, 0xC100, 0xC200] {
@@ -270,4 +301,28 @@ fn the_real_disk_rom_saves_and_loads() {
     let machine = session.machine().machine().expect("machine");
     let loaded: Vec<u8> = (0xC000..0xC300).map(|a| machine.peek(a)).collect();
     assert_eq!(loaded, bytes);
+}
+
+#[test]
+#[ignore = "FIXTURE: needs the VG-8235/00 ROMs in EMU198X_MSX_VG8235_ROM_DIR — run with --ignored"]
+fn the_real_vg_8235_formats_a_disk() {
+    formats_a_disk(Model::PhilipsVg8235, 720, &["A", " "]);
+}
+
+#[test]
+#[ignore = "FIXTURE: needs the VG-8235/00 ROMs in EMU198X_MSX_VG8235_ROM_DIR — run with --ignored"]
+fn the_real_vg_8235_saves_and_loads() {
+    saves_and_loads(Model::PhilipsVg8235);
+}
+
+#[test]
+#[ignore = "FIXTURE: needs the HB-F1XD ROMs in EMU198X_MSX_HBF1XD_ROM_DIR — run with --ignored"]
+fn the_real_hb_f1xd_formats_both_sides_of_a_disk() {
+    formats_a_disk(Model::SonyHbF1Xd, 1440, &["A", "2", " "]);
+}
+
+#[test]
+#[ignore = "FIXTURE: needs the HB-F1XD ROMs in EMU198X_MSX_HBF1XD_ROM_DIR — run with --ignored"]
+fn the_real_hb_f1xd_saves_and_loads() {
+    saves_and_loads(Model::SonyHbF1Xd);
 }

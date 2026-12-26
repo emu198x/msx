@@ -91,6 +91,32 @@ const HBF1: &[KnownFirmware] = &[
         )],
     ),
 ];
+const HBF1XD: &[KnownFirmware] = &[
+    KnownFirmware::new(
+        BIOS_FIRMWARE_ID,
+        &[DumpPart::whole(
+            "f1xdbios.rom.ic27",
+            0x8000,
+            "4ce41fcc1a603411ec4e99556409c442078f0ecf",
+        )],
+    ),
+    KnownFirmware::new(
+        SUB_ROM_FIRMWARE_ID,
+        &[DumpPart::whole(
+            "f1xdext.rom.ic27",
+            0x4000,
+            "0fbd45ef3dd7bb82d4c31f1947884f411f1ca344",
+        )],
+    ),
+    KnownFirmware::new(
+        DISK_ROM_FIRMWARE_ID,
+        &[DumpPart::whole(
+            "f1xddisk.rom.ic27",
+            0x4000,
+            "12f2cc79b3d09723840bae774be48c0d721ec1c6",
+        )],
+    ),
+];
 /// One 128 KiB chip: the BIOS, the sub-ROM, then the desk software. MAME's
 /// `fsa1a` set has the same firmware as separate dumps.
 const FSA1_IC3: DumpPart = DumpPart::whole(
@@ -131,6 +157,7 @@ pub(crate) const fn known_firmware(model: Model) -> &'static [KnownFirmware] {
         Model::PhilipsVg8235 => VG8235_00,
         Model::SonyHbF1 => HBF1,
         Model::PanasonicFsA1 => FSA1,
+        Model::SonyHbF1Xd => HBF1XD,
     }
 }
 

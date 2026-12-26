@@ -361,6 +361,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "emu198x-machine-sony-hb-f1xd"
+version = "0.1.0"
+dependencies = [
+ "emu198x-common-msx",
+ "emu198x-test-skip",
+ "emu198x-zilog-z80",
+]
+
+[[package]]
 name = "emu198x-machine-toshiba-hx-10"
 version = "0.54.0"
 dependencies = [
@@ -399,6 +408,7 @@ dependencies = [
  "emu198x-machine-sony-hb-10",
  "emu198x-machine-sony-hb-10p",
  "emu198x-machine-sony-hb-f1",
+ "emu198x-machine-sony-hb-f1xd",
  "emu198x-machine-toshiba-hx-10",
  "emu198x-machine-yamaha-cx5m",
  "emu198x-shell",

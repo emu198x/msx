@@ -1,6 +1,6 @@
 # msx
 
-The MSX family: shared MSX wiring, the nine manufacturer boards, and the headless runtime.
+The MSX family: shared MSX wiring, the ten manufacturer boards, and the headless runtime.
 
 | Crate | Registry |
 |---|---|
@@ -12,6 +12,7 @@ The MSX family: shared MSX wiring, the nine manufacturer boards, and the headles
 | [`emu198x-machine-sony-hb-10`](crates/emu198x-machine-sony-hb-10) | [crates.io](https://crates.io/crates/emu198x-machine-sony-hb-10) |
 | [`emu198x-machine-sony-hb-10p`](crates/emu198x-machine-sony-hb-10p) | [crates.io](https://crates.io/crates/emu198x-machine-sony-hb-10p) |
 | [`emu198x-machine-sony-hb-f1`](crates/emu198x-machine-sony-hb-f1) | [crates.io](https://crates.io/crates/emu198x-machine-sony-hb-f1) |
+| [`emu198x-machine-sony-hb-f1xd`](crates/emu198x-machine-sony-hb-f1xd) | [crates.io](https://crates.io/crates/emu198x-machine-sony-hb-f1xd) |
 | [`emu198x-machine-toshiba-hx-10`](crates/emu198x-machine-toshiba-hx-10) | [crates.io](https://crates.io/crates/emu198x-machine-toshiba-hx-10) |
 | [`emu198x-machine-yamaha-cx5m`](crates/emu198x-machine-yamaha-cx5m) | [crates.io](https://crates.io/crates/emu198x-machine-yamaha-cx5m) |
 | [`emu198x-runtime-msx`](crates/emu198x-runtime-msx) | [crates.io](https://crates.io/crates/emu198x-runtime-msx) |

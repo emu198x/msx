@@ -1,4 +1,4 @@
-# msx: The MSX family: shared MSX wiring, the nine manufacturer boards, and the headless runtime.
+# msx: The MSX family: shared MSX wiring, the ten manufacturer boards, and the headless runtime.
 #
 # Moved out of emu198x/emu198x with its history on 2026-12-09,
 # under decisions/workspace-shape.md there: one repository per CPU,
