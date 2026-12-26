@@ -31,9 +31,11 @@
 //! # Not modelled
 //!
 //! - The head moves at once, whatever step rate a command asks for.
-//! - Write Track is accepted, but it leaves the disk's sectors as they were.
+//! - A format can't change the number or size of an image's sectors, and it
+//!   doesn't wait for the index hole.
 //! - The status register's Head Loaded bit is always 0.
-//! - Data the CPU is late to collect waits for it, so Lost Data never happens.
+//! - Data the CPU is late to collect waits for it, so Lost Data happens only
+//!   when the CPU stops part-way through formatting a track.
 
 use emu198x_western_digital_wd1770::Wd1770;
 use format198x_fat12::Layout;
