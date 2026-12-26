@@ -696,14 +696,14 @@ impl MsxState {
         &mut self.disk
     }
 
-    /// The disk interface, if page `addr` is in its slot.
+    /// The disk interface, if it answers at `addr`.
     fn disk_at(&mut self, addr: u16) -> Option<&mut DiskInterface> {
         self.disk.as_ref()?;
         if self.subslot_register(addr).is_some() {
             return None;
         }
         let slot = self.resolve_slot(addr);
-        self.disk.as_mut().filter(|disk| disk.slot() == slot)
+        self.disk.as_mut().filter(|disk| disk.answers(slot, addr))
     }
 
     /// Fit MSX-MUSIC: the FM-BIOS `rom` at `$4000-$7FFF` in `slot`, and a
@@ -1002,7 +1002,7 @@ impl MsxState {
             self.bios_rom.get(addr as usize).copied().unwrap_or(0xFF)
         } else if let Some(value) = self.msx2_read(slot, addr) {
             value
-        } else if let Some(disk) = self.disk.as_ref().filter(|disk| disk.slot() == slot) {
+        } else if let Some(disk) = self.disk.as_ref().filter(|disk| disk.answers(slot, addr)) {
             disk.peek(addr)
         } else if let Some(value) = self
             .msx_music
