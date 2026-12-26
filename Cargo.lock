@@ -246,12 +246,14 @@ dependencies = [
  "emu198x-intel-8255",
  "emu198x-konami-scc",
  "emu198x-ricoh-rp5c01",
+ "emu198x-tape-playback",
  "emu198x-test-skip",
  "emu198x-ti-tms9918",
  "emu198x-yamaha-v9938",
  "emu198x-yamaha-ym2413",
  "emu198x-z80-cadence",
  "emu198x-zilog-z80",
+ "format198x-microsoft-msx-cassette",
  "postcard",
  "serde",
 ]
@@ -398,9 +400,11 @@ dependencies = [
  "emu198x-machine-toshiba-hx-10",
  "emu198x-machine-yamaha-cx5m",
  "emu198x-shell",
+ "emu198x-tape-playback",
  "emu198x-test-skip",
  "emu198x-ti-tms9918",
  "emu198x-zilog-z80",
+ "format198x-microsoft-msx-cassette",
  "postcard",
  "serde",
  "serde_json",
@@ -423,6 +427,15 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "zip",
+]
+
+[[package]]
+name = "emu198x-tape-playback"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75d3be36184a61c6c84024ccb0069c8ee2287e336680c89165b9318b27bbcea0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -505,6 +518,12 @@ name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
+
+[[package]]
+name = "format198x-microsoft-msx-cassette"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f2ba29cd5444d2b8a4bd0fb9ea47187e62c77effc9ca38a1387ccf1bca83b38"
 
 [[package]]
 name = "futures-core"

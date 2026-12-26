@@ -36,6 +36,13 @@ pub(crate) const MSX_QUERY_PATHS: &[&str] = &[
     "ppi.cassette_output",
     "ppi.key_click_output",
     "rtc",
+    "tape.loaded",
+    "tape.motor_on",
+    "tape.playing",
+    "tape.progress",
+    "tape.span_count",
+    "tape.span_countdown",
+    "tape.span_index",
     "vdp",
     "vdp.framebuffer_height",
     "vdp.framebuffer_width",
@@ -151,6 +158,17 @@ impl SessionQueryProvider<MsxRuntime> for MsxSessionQueryProvider {
             "ppi.cassette_motor_on" => json!(loaded_machine(machine, path)?.cassette_motor_on()),
             "ppi.cassette_output" => json!(loaded_machine(machine, path)?.cassette_output()),
             "ppi.key_click_output" => json!(loaded_machine(machine, path)?.key_click_output()),
+
+            // The cassette recorder, under the names other machines use.
+            "tape.loaded" => json!(loaded_machine(machine, path)?.tape().has_tape()),
+            "tape.motor_on" => json!(loaded_machine(machine, path)?.cassette_motor_on()),
+            "tape.playing" => json!(loaded_machine(machine, path)?.tape().is_playing()),
+            "tape.progress" => json!(loaded_machine(machine, path)?.tape().progress()),
+            "tape.span_count" => json!(loaded_machine(machine, path)?.tape().span_count()),
+            "tape.span_countdown" => {
+                json!(loaded_machine(machine, path)?.tape().span_countdown())
+            }
+            "tape.span_index" => json!(loaded_machine(machine, path)?.tape().span_index()),
 
             _ => return Ok(None),
         };

@@ -5,9 +5,14 @@
 //! old bootstrap envelope that cold-booted from the BIOS/cart. Mirrors the
 //! SVI-328 / SG-1000 / Game Boy shape: a borrowing envelope for encode (no
 //! clone), an owning envelope for decode.
+//!
+//! A tape in the cassette recorder follows the envelope, with its position. With
+//! no tape there is nothing there, so a snapshot from before the recorder existed
+//! still loads, and the version has not changed.
 
 use crate::machine::MsxMachine as Msx;
 use emu198x_shell::{MachineCore, MachineError, MachineTime};
+use emu198x_tape_playback::TapePlayer;
 use serde::{Deserialize, Serialize};
 
 use crate::runtime::MsxRuntime;
@@ -65,9 +70,14 @@ pub(crate) fn encode(runtime: &MsxRuntime) -> Result<Vec<u8>, MachineError> {
         model_id: runtime.model().model_id(),
         machine: runtime.machine(),
     };
-    postcard::to_allocvec(&snapshot).map_err(|reason| MachineError::InvalidSnapshot {
+    let failed = |reason| MachineError::InvalidSnapshot {
         reason: format!("encode failed: {reason}"),
-    })
+    };
+    let mut bytes = postcard::to_allocvec(&snapshot).map_err(failed)?;
+    if let Some(deck) = runtime.machine().map(Msx::tape).filter(|d| d.has_tape()) {
+        bytes.extend(postcard::to_allocvec(deck).map_err(failed)?);
+    }
+    Ok(bytes)
 }
 
 pub(crate) fn decode(runtime: &mut MsxRuntime, bytes: &[u8]) -> Result<(), MachineError> {
@@ -82,10 +92,16 @@ pub(crate) fn decode(runtime: &mut MsxRuntime, bytes: &[u8]) -> Result<(), Machi
             reason: format!("unsupported snapshot version {version}; expected {expected}"),
         });
     }
-    let snapshot: MsxRuntimeSnapshotV5 =
-        postcard::from_bytes(bytes).map_err(|reason| MachineError::InvalidSnapshot {
-            reason: format!("decode failed: {reason}"),
-        })?;
+    let failed = |reason| MachineError::InvalidSnapshot {
+        reason: format!("decode failed: {reason}"),
+    };
+    let (snapshot, tape) =
+        postcard::take_from_bytes::<MsxRuntimeSnapshotV5>(bytes).map_err(failed)?;
+    let tape: TapePlayer = if tape.is_empty() {
+        TapePlayer::new()
+    } else {
+        postcard::from_bytes(tape).map_err(failed)?
+    };
     debug_assert_eq!(snapshot.version, expected);
     if crate::Model::is_retired_id(&snapshot.model_id) {
         return Err(MachineError::InvalidSnapshot {
@@ -111,6 +127,7 @@ pub(crate) fn decode(runtime: &mut MsxRuntime, bytes: &[u8]) -> Result<(), Machi
         .map_err(|reason| MachineError::InvalidSnapshot { reason })?;
     if let Some(machine) = &mut machine {
         machine.cpu_mut().rehydrate_walker_sequence();
+        *machine.tape_mut() = tape;
     }
     runtime.set_time(MachineTime::new(snapshot.time));
     runtime.set_machine(machine);

@@ -111,6 +111,7 @@ pub use emu198x_gi_ay_3_8912::{Ay3_8912, AyWriteRecord, AyWriteWatch};
 pub use emu198x_intel_8255::Ppi8255;
 pub use emu198x_konami_scc::Scc;
 pub use emu198x_ricoh_rp5c01::{DateTime, Rp5c01};
+pub use emu198x_tape_playback::{TapePlayer, TapeSpan};
 pub use emu198x_ti_tms9918::{Tms9918, VdpRegion};
 pub use emu198x_yamaha_v9938::{Mode as V9938Mode, V9938};
 pub use emu198x_yamaha_ym2413::Ym2413;
@@ -118,6 +119,7 @@ use emu198x_z80_cadence::Z80Machine;
 pub use emu198x_zilog_z80::{BusOp, Z80};
 use serde::{Deserialize, Serialize};
 
+pub mod cas;
 mod sound;
 pub use sound::FM_PAC_SRAM_SIZE;
 use sound::{CartridgeSound, ExpansionMixer, MsxMusic};
@@ -596,6 +598,10 @@ pub struct MsxState {
     msx_music: Option<MsxMusic>,
     /// The cartridges' and MSX-MUSIC's sound, averaged to the PSG's cadence.
     expansion: ExpansionMixer,
+    /// The cassette recorder. A separate box from the computer, so a snapshot
+    /// of the machine leaves it out and the runtime keeps it alongside.
+    #[serde(skip)]
+    deck: TapePlayer,
 }
 
 // A callback can own mutable host state. Poison it on panic so a caller
@@ -658,6 +664,7 @@ impl MsxState {
             msx2: None,
             msx_music: None,
             expansion: ExpansionMixer::default(),
+            deck: TapePlayer::new(),
         }
     }
 
@@ -1085,7 +1092,8 @@ impl MsxState {
                 // input mask; register 15 bit 6 selects port 1 (0) or 2 (1).
                 if self.psg.selected_register() == 14 {
                     let selected = usize::from((self.psg.registers()[15] >> 6) & 1);
-                    self.psg.set_port_a_input_mask(self.joystick[selected]);
+                    self.psg
+                        .set_port_a_input_mask(self.cassette_input(self.joystick[selected]));
                 }
                 self.psg.read_data()
             }
@@ -1276,10 +1284,39 @@ impl MsxState {
     }
 
     /// Driven cassette motor control: C4 is active-low.
-    /// This exposes the line; it does not implement cassette transport.
+    /// The tape in the recorder moves only while this is on.
     #[must_use]
     pub fn cassette_motor_on(&self) -> bool {
         self.ppi_upper_output().is_some_and(|v| v & 0x10 == 0)
+    }
+
+    /// Put a tape in the recorder, rewound, with PLAY pressed. It waits for the
+    /// MSX to start the motor. [`cas::cas_to_stream`] makes the spans.
+    pub fn insert_tape(&mut self, spans: Vec<TapeSpan>) {
+        self.deck.load_stream(spans);
+        self.deck.play();
+    }
+
+    /// The cassette recorder.
+    #[must_use]
+    pub fn tape(&self) -> &TapePlayer {
+        &self.deck
+    }
+
+    /// The cassette recorder, to press its keys or restore its position.
+    pub fn tape_mut(&mut self) -> &mut TapePlayer {
+        &mut self.deck
+    }
+
+    /// PSG port A with the recorder's sound on bit 7, whichever joystick port is
+    /// selected (*The MSX Technical Data Book*, 1984, PSG bit assignments). An
+    /// empty recorder leaves the bit as it was.
+    fn cassette_input(&self, port_a: u8) -> u8 {
+        if self.deck.has_tape() {
+            port_a & 0x7F | u8::from(self.deck.ear_level()) << 7
+        } else {
+            port_a
+        }
     }
 
     /// Driven cassette write-data level on C5.
@@ -1458,6 +1495,10 @@ impl Z80Machine for MsxState {
             }
         }
 
+        if self.deck.is_playing() && self.cassette_motor_on() {
+            self.deck.advance_tstates(1);
+        }
+
         self.cpu_tstates += 1;
     }
 }
@@ -1478,6 +1519,40 @@ mod note_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_msx_moves_the_tape_and_hears_it_on_port_a_bit_7() {
+        let mut msx = MsxState::new(vec![0; 32768], MsxRegion::Pal);
+        let run = |msx: &mut MsxState, tstates: u32| {
+            for _ in 0..tstates {
+                msx.tick_tstate();
+            }
+        };
+        msx.io_write(0xAB, 0x82); // PPI: port B in, the others out
+        msx.io_write(0xA0, 14);
+        assert_eq!(msx.io_read(0xA2), 0xFF, "an empty recorder changes nothing");
+
+        msx.insert_tape(vec![TapeSpan::Pulse(1_000); 4]);
+        msx.io_write(0xAB, 9); // C4 high: motor off
+        run(&mut msx, 5_000);
+        assert_eq!(msx.tape().span_index(), 0, "the motor is off");
+        assert_eq!(msx.io_read(0xA2), 0x7F, "only bit 7 is the tape's");
+
+        msx.io_write(0xAB, 8); // C4 low: motor on
+        run(&mut msx, 1_500);
+        assert_eq!(msx.tape().span_index(), 1);
+        assert_eq!(msx.io_read(0xA2), 0xFF);
+        msx.io_write(0xA0, 15);
+        msx.io_write(0xA1, 0x40);
+        msx.io_write(0xA0, 14);
+        assert_eq!(msx.io_read(0xA2), 0xFF, "and with the other joystick port");
+        run(&mut msx, 1_000);
+        assert_eq!(msx.io_read(0xA2), 0x7F);
+
+        msx.tape_mut().stop();
+        run(&mut msx, 5_000);
+        assert_eq!(msx.tape().span_index(), 2, "STOP holds it too");
+    }
 
     #[test]
     fn ppi_output_controls_follow_direction_bsr_and_mode_reset() {

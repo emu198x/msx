@@ -241,6 +241,18 @@ impl MsxMachine {
         dispatch!(self,m=>m.cassette_motor_on())
     }
     /// Delegate to the active concrete board.
+    pub fn insert_tape(&mut self, spans: Vec<TapeSpan>) {
+        dispatch!(self,m=>m.insert_tape(spans))
+    }
+    /// Delegate to the active concrete board.
+    pub fn tape(&self) -> &TapePlayer {
+        dispatch!(self,m=>m.tape())
+    }
+    /// Delegate to the active concrete board.
+    pub fn tape_mut(&mut self) -> &mut TapePlayer {
+        dispatch!(self,m=>m.tape_mut())
+    }
+    /// Delegate to the active concrete board.
     pub fn cassette_output(&self) -> bool {
         dispatch!(self,m=>m.cassette_output())
     }
