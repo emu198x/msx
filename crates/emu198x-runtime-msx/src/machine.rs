@@ -80,6 +80,22 @@ impl MsxMachine {
             Model::PanasonicFsA1 => PanasonicFsA1::from_state(state).map(Self::PanasonicFsA1),
         }
     }
+    /// Fit the board's disk ROM, and with it the controller and drive.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the board has no drive, or the ROM isn't 16 KB.
+    pub fn install_disk_rom(&mut self, rom: Vec<u8>) -> Result<(), String> {
+        dispatch!(self,m=>m.install_disk_rom(rom))
+    }
+    /// Delegate to the active concrete board.
+    pub fn disk_interface(&self) -> Option<&DiskInterface> {
+        dispatch!(self,m=>m.disk_interface())
+    }
+    /// Delegate to the active concrete board.
+    pub fn disk_interface_mut(&mut self) -> &mut Option<DiskInterface> {
+        dispatch!(self,m=>m.disk_interface_mut())
+    }
     /// Fixed physical owner.
     pub const fn hardware(&self) -> MsxHardware {
         dispatch!(self,m=>m.hardware())

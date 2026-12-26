@@ -1,7 +1,7 @@
 //! Family-owned query surface for the MSX1 runtime.
 
 use crate::machine::MsxMachine as Msx;
-use emu198x_common_msx::Recording;
+use emu198x_common_msx::{Disk, DiskInterface, Recording};
 use emu198x_shell::{QueryError, QueryResult, SessionQueryProvider};
 use serde_json::json;
 
@@ -25,6 +25,10 @@ pub(crate) const MSX_QUERY_PATHS: &[&str] = &[
     "cpu.pc",
     "cpu.sp",
     "cpu.tstates",
+    "disk.loaded",
+    "disk.motor_on",
+    "disk.track",
+    "disk.written",
     "machine.frame_count",
     "machine.region",
     "mapper.registers",
@@ -161,6 +165,18 @@ impl SessionQueryProvider<MsxRuntime> for MsxSessionQueryProvider {
             "ppi.cassette_motor_on" => json!(loaded_machine(machine, path)?.cassette_motor_on()),
             "ppi.cassette_output" => json!(loaded_machine(machine, path)?.cassette_output()),
             "ppi.key_click_output" => json!(loaded_machine(machine, path)?.key_click_output()),
+
+            // The disk drive.
+            "disk.loaded" => json!(machine.disk().is_some()),
+            "disk.motor_on" => {
+                let drive = loaded_machine(machine, path)?.disk_interface();
+                json!(drive.is_some_and(DiskInterface::motor_on))
+            }
+            "disk.track" => {
+                let drive = loaded_machine(machine, path)?.disk_interface();
+                json!(drive.map(DiskInterface::head_track))
+            }
+            "disk.written" => json!(machine.disk().is_some_and(Disk::is_dirty)),
 
             // The cassette recorder, under the names other machines use.
             "tape.loaded" => json!(loaded_machine(machine, path)?.tape().has_tape()),

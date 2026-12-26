@@ -17,9 +17,11 @@ emu198x-yamaha-v9938 = "0.1.1"
 emu198x-ricoh-rp5c01 = "0.1.1"
 emu198x-konami-scc = "0.1.1"
 emu198x-tape-playback = "0.2.1"
+emu198x-western-digital-wd1770 = "0.1.5"
 emu198x-yamaha-ym2413 = "0.1.1"
 emu198x-z80-cadence = "0.1.0"
 emu198x-zilog-z80 = "0.9.0"
+format198x-fat12 = "0.1.0"
 format198x-microsoft-msx-cassette = "0.1.0"
 serde = { workspace = true }
 

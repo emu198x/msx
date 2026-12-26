@@ -9,10 +9,12 @@
 //! A tape in the cassette recorder follows the envelope, with its position. With
 //! no tape there is nothing there, so a snapshot from before the recorder existed
 //! still loads, and the version has not changed. A blank tape follows that, with
-//! what has been saved on it.
+//! what has been saved on it. A disk interface comes last, with its ROM, disk
+//! and state. A tape and a blank tape are always before it, and a flag says
+//! whether the blank one is real.
 
 use crate::machine::MsxMachine as Msx;
-use emu198x_common_msx::Recording;
+use emu198x_common_msx::{DiskInterface, Recording};
 use emu198x_shell::{MachineCore, MachineError, MachineTime};
 use emu198x_tape_playback::TapePlayer;
 use serde::{Deserialize, Serialize};
@@ -78,11 +80,17 @@ pub(crate) fn encode(runtime: &MsxRuntime) -> Result<Vec<u8>, MachineError> {
     let mut bytes = postcard::to_allocvec(&snapshot).map_err(failed)?;
     if let Some(machine) = runtime.machine() {
         let recording = machine.recording();
-        if machine.tape().has_tape() || recording.is_some() {
+        let disk = machine.disk_interface();
+        if machine.tape().has_tape() || recording.is_some() || disk.is_some() {
             bytes.extend(postcard::to_allocvec(machine.tape()).map_err(failed)?);
         }
         if let Some(tape) = recording {
             bytes.extend(postcard::to_allocvec(tape).map_err(failed)?);
+        } else if disk.is_some() {
+            bytes.extend(postcard::to_allocvec(&Recording::new(false)).map_err(failed)?);
+        }
+        if let Some(disk) = disk {
+            bytes.extend(postcard::to_allocvec(&(recording.is_some(), disk)).map_err(failed)?);
         }
     }
     Ok(bytes)
@@ -110,10 +118,17 @@ pub(crate) fn decode(runtime: &mut MsxRuntime, bytes: &[u8]) -> Result<(), Machi
     } else {
         postcard::take_from_bytes(tape).map_err(failed)?
     };
-    let recording: Option<Recording> = if blank.is_empty() {
-        None
+    let (recording, disk): (Option<Recording>, &[u8]) = if blank.is_empty() {
+        (None, blank)
     } else {
-        Some(postcard::from_bytes(blank).map_err(failed)?)
+        let (recording, disk) = postcard::take_from_bytes(blank).map_err(failed)?;
+        (Some(recording), disk)
+    };
+    let (recording, disk): (_, Option<DiskInterface>) = if disk.is_empty() {
+        (recording, None)
+    } else {
+        let (blank_tape, disk) = postcard::from_bytes::<(bool, _)>(disk).map_err(failed)?;
+        (recording.filter(|_| blank_tape), Some(disk))
     };
     debug_assert_eq!(snapshot.version, expected);
     if crate::Model::is_retired_id(&snapshot.model_id) {
@@ -142,6 +157,7 @@ pub(crate) fn decode(runtime: &mut MsxRuntime, bytes: &[u8]) -> Result<(), Machi
         machine.cpu_mut().rehydrate_walker_sequence();
         *machine.tape_mut() = tape;
         *machine.recording_mut() = recording;
+        *machine.disk_interface_mut() = disk;
     }
     runtime.set_time(MachineTime::new(snapshot.time));
     runtime.set_machine(machine);

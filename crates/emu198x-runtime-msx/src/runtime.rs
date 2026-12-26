@@ -1,7 +1,8 @@
 //! Runtime wrapper for the MSX1 and MSX2 machines.
 
 use crate::machine::MsxMachine as Msx;
-use emu198x_common_msx::{MapperType, Recording, detect_mapper};
+use emu198x_common_msx::disk::{DISK_ROM_SIZE, blank_disk_image, disk_from_image};
+use emu198x_common_msx::{Disk, DiskInterface, MapperType, Recording, detect_mapper};
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FirmwareSet, FramePacket, HostIo, MachineCore,
     MachineError, MachineProfile, MachineTime, MediaKind, MediaSet, MediaTransportAction,
@@ -10,7 +11,9 @@ use emu198x_shell::{
 use emu198x_tape_playback::{TapePlayer, TapeSpan};
 
 use crate::input::apply_input_event;
-use crate::profiles::{BIOS_FIRMWARE_ID, Model, SUB_ROM_FIRMWARE_ID, profile_for};
+use crate::profiles::{
+    BIOS_FIRMWARE_ID, DISK_ROM_FIRMWARE_ID, Model, SUB_ROM_FIRMWARE_ID, profile_for,
+};
 use crate::snapshot;
 use emu198x_shell::display::Display;
 
@@ -66,6 +69,8 @@ pub struct MsxRuntime {
     bios_bytes: Option<Vec<u8>>,
     /// The MSX2 SUB-ROM; unused on an MSX1.
     sub_rom_bytes: Option<Vec<u8>>,
+    /// The ROM of a built-in disk drive, which the machine can do without.
+    disk_rom_bytes: Option<Vec<u8>>,
     cart1_bytes: Option<Vec<u8>>,
     cart1_mapper: MapperType,
     cart2_bytes: Option<Vec<u8>>,
@@ -75,6 +80,8 @@ pub struct MsxRuntime {
     tape: Option<Vec<TapeSpan>>,
     /// A blank tape, only while there is no machine to hold it.
     recording: Option<Recording>,
+    /// A disk, only while there is no drive to hold it.
+    disk: Option<Disk>,
     time: MachineTime,
     rgba_framebuffer: Vec<u8>,
     rgba_width: u32,
@@ -95,12 +102,14 @@ impl MsxRuntime {
             machine: None,
             bios_bytes: None,
             sub_rom_bytes: None,
+            disk_rom_bytes: None,
             cart1_bytes: None,
             cart1_mapper: MapperType::Plain,
             cart2_bytes: None,
             cart2_mapper: MapperType::Plain,
             tape: None,
             recording: None,
+            disk: None,
             time: MachineTime::default(),
             rgba_framebuffer: Vec::new(),
             rgba_width: 0,
@@ -141,8 +150,39 @@ impl MsxRuntime {
         if model.is_msx2() {
             runtime.set_sub_rom(image(SUB_ROM_FIRMWARE_ID)?)?;
         }
+        if let Some(rom) = firmware.bytes(DISK_ROM_FIRMWARE_ID) {
+            runtime.set_disk_rom(rom.to_vec())?;
+        }
         runtime.set_bios(image(BIOS_FIRMWARE_ID)?)?;
         Ok(runtime)
+    }
+
+    /// Fit the ROM of this model's disk drive and rebuild the wrapped machine.
+    ///
+    /// # Errors
+    ///
+    /// Returns `MachineError::InvalidFirmware` if the model has no drive, or
+    /// the ROM is not exactly 16 KB.
+    pub fn set_disk_rom(&mut self, rom: Vec<u8>) -> Result<(), MachineError> {
+        let invalid = |reason| MachineError::InvalidFirmware {
+            id: DISK_ROM_FIRMWARE_ID.to_owned(),
+            reason,
+        };
+        if self.model.built_in_drive().is_none() {
+            return Err(invalid(format!(
+                "the {} has no disk drive",
+                self.model.display_name()
+            )));
+        }
+        if rom.len() != DISK_ROM_SIZE {
+            return Err(invalid(format!(
+                "disk ROM is {} bytes; expected {DISK_ROM_SIZE}",
+                rom.len()
+            )));
+        }
+        self.disk_rom_bytes = Some(rom);
+        self.rebuild_machine();
+        Ok(())
     }
 
     /// Replace the MSX2 SUB-ROM and rebuild the wrapped machine.
@@ -240,6 +280,42 @@ impl MsxRuntime {
         self.recording().map_or(Ok(None), Recording::to_cas)
     }
 
+    /// Put a disk in the drive.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the model has no drive, or its disk ROM is missing.
+    pub fn insert_disk(&mut self, disk: Disk) -> Result<(), MachineError> {
+        if self.model.built_in_drive().is_none() {
+            return Err(MachineError::UnknownMediaSlot {
+                slot: "disk-1".to_owned(),
+            });
+        }
+        if let Some(machine) = self.machine.as_mut() {
+            let drive = machine.disk_interface_mut().as_mut().ok_or_else(|| {
+                MachineError::MissingFirmware {
+                    id: DISK_ROM_FIRMWARE_ID.to_owned(),
+                }
+            })?;
+            drive.insert_disk(disk);
+            self.disk = None;
+        } else {
+            self.disk = Some(disk);
+        }
+        Ok(())
+    }
+
+    /// The disk in the drive, with everything written to it. After a change to
+    /// a model with no drive, the last one's disk is still here.
+    #[must_use]
+    pub fn disk(&self) -> Option<&Disk> {
+        self.machine
+            .as_ref()
+            .and_then(Msx::disk_interface)
+            .and_then(DiskInterface::disk)
+            .or(self.disk.as_ref())
+    }
+
     /// The wrapped machine when BIOS has been loaded.
     #[must_use]
     pub fn machine(&self) -> Option<&Msx> {
@@ -283,6 +359,12 @@ impl MsxRuntime {
     /// buffer is grown before the first draw.
     pub(crate) fn set_machine(&mut self, machine: Option<Msx>) {
         self.recording = None;
+        self.disk = None;
+        // A snapshot from before the drive existed has no disk ROM. The one
+        // already here is fitted at the next reset.
+        if let Some(disk) = machine.as_ref().and_then(Msx::disk_interface) {
+            self.disk_rom_bytes = Some(disk.rom().to_vec());
+        }
         self.tape = machine
             .as_ref()
             .map(Msx::tape)
@@ -326,6 +408,14 @@ impl MsxRuntime {
         if let Some(tape) = self.machine.as_mut().and_then(|m| m.recording_mut().take()) {
             self.recording = Some(tape);
         }
+        if let Some(disk) = self
+            .machine
+            .as_mut()
+            .and_then(|m| m.disk_interface_mut().as_mut())
+            .and_then(DiskInterface::eject_disk)
+        {
+            self.disk = Some(disk);
+        }
         let Some(bios) = self.bios_bytes.clone() else {
             self.machine = None;
             return;
@@ -351,6 +441,16 @@ impl MsxRuntime {
             machine.insert_tape(spans);
         }
         *machine.recording_mut() = self.recording.take();
+        if let Some(rom) = self.disk_rom_bytes.clone() {
+            machine
+                .install_disk_rom(rom)
+                .expect("the model's drive and the ROM's size were checked");
+        }
+        if let Some(drive) = machine.disk_interface_mut()
+            && let Some(disk) = self.disk.take()
+        {
+            drive.insert_disk(disk);
+        }
         let width = machine.framebuffer_width();
         let height = machine.framebuffer_height();
         self.rgba_width = width;
@@ -443,6 +543,11 @@ impl emu198x_shell::FamilyRuntime for MsxRuntime {
         }
         if let Some(machine) = &mut replacement.machine {
             *machine.recording_mut() = self.recording().cloned();
+        }
+        if let Some(disk) = self.disk()
+            && replacement.insert_disk(disk.clone()).is_err()
+        {
+            replacement.disk = Some(disk.clone());
         }
         Ok(replacement)
     }
@@ -565,8 +670,27 @@ impl MachineCore for MsxRuntime {
                         })?;
                     self.insert_tape(spans);
                 }
+                ("disk-1", MediaKind::Disk) if self.model.built_in_drive().is_some() => {
+                    // A writable disk with nothing on it is a new one.
+                    let blank = self
+                        .model
+                        .built_in_drive()
+                        .filter(|_| image.writable && image.bytes.is_empty())
+                        .map(|drive| blank_disk_image(drive.double_sided));
+                    let bytes = blank.as_deref().unwrap_or(image.bytes);
+                    let disk = disk_from_image(bytes, image.writable).map_err(|reason| {
+                        MachineError::InvalidMedia {
+                            slot: "disk-1".to_owned(),
+                            reason,
+                        }
+                    })?;
+                    self.insert_disk(disk)?;
+                }
                 (slot, kind) => {
-                    if matches!(kind, MediaKind::Cartridge | MediaKind::Tape) {
+                    if matches!(
+                        kind,
+                        MediaKind::Cartridge | MediaKind::Tape | MediaKind::Disk
+                    ) {
                         return Err(MachineError::UnknownMediaSlot {
                             slot: slot.to_owned(),
                         });
@@ -606,6 +730,17 @@ impl MachineCore for MsxRuntime {
                 if let Some(machine) = self.machine.as_mut() {
                     *machine.recording_mut() = None;
                     *machine.tape_mut() = TapePlayer::new();
+                }
+                Ok(())
+            }
+            "disk-1" if self.model.built_in_drive().is_some() => {
+                self.disk = None;
+                if let Some(drive) = self
+                    .machine
+                    .as_mut()
+                    .and_then(|m| m.disk_interface_mut().as_mut())
+                {
+                    drive.eject_disk();
                 }
                 Ok(())
             }
