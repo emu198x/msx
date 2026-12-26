@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.4](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.54.3...emu198x-runtime-msx-v0.54.4) - 2026-12-26
+
+### Fixed
+
+- let CALL FORMAT format a disk on the VG-8235
+
 ## [0.54.3](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.54.2...emu198x-runtime-msx-v0.54.3) - 2026-12-26
 
 ### Added
