@@ -354,6 +354,13 @@ pub fn profile_for(model: Model) -> MachineProfile {
                 false,
                 WritebackPolicy::InMemoryOnly,
             ),
+            MediaSlot::new(
+                "tape-1",
+                "Cassette Recorder",
+                MediaKind::Tape,
+                false,
+                WritebackPolicy::InMemoryOnly,
+            ),
         ],
         capabilities: CapabilitySet::with_all([
             known_capability(emu198x_shell::capability::ids::AUDIO_OUTPUT),
@@ -361,6 +368,7 @@ pub fn profile_for(model: Model) -> MachineProfile {
             known_capability("keyboard-input"),
             known_capability("ay-audio"),
             known_capability("scripted-input"),
+            known_capability("tape-transport-control"),
         ]),
     }
 }
@@ -387,7 +395,7 @@ mod tests {
         assert_eq!(profile.region, Region::Ntsc);
         assert_eq!(profile.firmware.len(), 1);
         assert_eq!(profile.firmware[0].id.as_ref(), BIOS_FIRMWARE_ID);
-        assert_eq!(profile.media_slots.len(), 2);
+        assert_eq!(profile.media_slots.len(), 3);
     }
 
     #[test]

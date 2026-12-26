@@ -4,9 +4,10 @@ use crate::machine::MsxMachine as Msx;
 use emu198x_common_msx::{MapperType, detect_mapper};
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FirmwareSet, FramePacket, HostIo, MachineCore,
-    MachineError, MachineProfile, MachineTime, MediaKind, MediaSet, PixelFormat, ResetKind,
-    RunResult, StopReason,
+    MachineError, MachineProfile, MachineTime, MediaKind, MediaSet, MediaTransportAction,
+    PixelFormat, ResetKind, RunResult, StopReason,
 };
+use emu198x_tape_playback::{TapePlayer, TapeSpan};
 
 use crate::input::apply_input_event;
 use crate::profiles::{BIOS_FIRMWARE_ID, Model, SUB_ROM_FIRMWARE_ID, profile_for};
@@ -69,6 +70,9 @@ pub struct MsxRuntime {
     cart1_mapper: MapperType,
     cart2_bytes: Option<Vec<u8>>,
     cart2_mapper: MapperType,
+    /// Kept here because a reset builds a new machine, and a tape may arrive
+    /// before the firmware does.
+    tape: Option<Vec<TapeSpan>>,
     time: MachineTime,
     rgba_framebuffer: Vec<u8>,
     rgba_width: u32,
@@ -93,6 +97,7 @@ impl MsxRuntime {
             cart1_mapper: MapperType::Plain,
             cart2_bytes: None,
             cart2_mapper: MapperType::Plain,
+            tape: None,
             time: MachineTime::default(),
             rgba_framebuffer: Vec::new(),
             rgba_width: 0,
@@ -194,6 +199,14 @@ impl MsxRuntime {
         }
     }
 
+    /// Put a tape in the cassette recorder, rewound.
+    pub fn insert_tape(&mut self, spans: Vec<TapeSpan>) {
+        if let Some(machine) = self.machine.as_mut() {
+            machine.insert_tape(spans.clone());
+        }
+        self.tape = Some(spans);
+    }
+
     /// The wrapped machine when BIOS has been loaded.
     #[must_use]
     pub fn machine(&self) -> Option<&Msx> {
@@ -236,6 +249,11 @@ impl MsxRuntime {
     /// dimensions exactly as `rebuild_machine` does, so `blank()`'s empty
     /// buffer is grown before the first draw.
     pub(crate) fn set_machine(&mut self, machine: Option<Msx>) {
+        self.tape = machine
+            .as_ref()
+            .map(Msx::tape)
+            .filter(|deck| deck.has_tape())
+            .map(|deck| deck.spans().to_vec());
         if let Some(machine) = machine.as_ref() {
             let width = machine.framebuffer_width();
             let height = machine.framebuffer_height();
@@ -291,6 +309,9 @@ impl MsxRuntime {
         }
         if let Some(rom) = self.cart2_bytes.clone() {
             machine.insert_cart2(rom, self.cart2_mapper);
+        }
+        if let Some(spans) = self.tape.clone() {
+            machine.insert_tape(spans);
         }
         let width = machine.framebuffer_width();
         let height = machine.framebuffer_height();
@@ -378,6 +399,9 @@ impl emu198x_shell::FamilyRuntime for MsxRuntime {
         }
         if let Some(cart) = &self.cart2_bytes {
             replacement.insert_cartridge2(cart.clone(), self.cart2_mapper);
+        }
+        if let Some(spans) = &self.tape {
+            replacement.insert_tape(spans.clone());
         }
         Ok(replacement)
     }
@@ -486,8 +510,18 @@ impl MachineCore for MsxRuntime {
                 ("cartridge-2", MediaKind::Cartridge) => {
                     self.insert_cartridge2(image.bytes.to_vec(), detect_mapper(image.bytes));
                 }
+                ("tape-1", MediaKind::Tape) => {
+                    let spans =
+                        emu198x_common_msx::cas::cas_to_stream(image.bytes).map_err(|reason| {
+                            MachineError::InvalidMedia {
+                                slot: "tape-1".to_owned(),
+                                reason,
+                            }
+                        })?;
+                    self.insert_tape(spans);
+                }
                 (slot, kind) => {
-                    if matches!(kind, MediaKind::Cartridge) {
+                    if matches!(kind, MediaKind::Cartridge | MediaKind::Tape) {
                         return Err(MachineError::UnknownMediaSlot {
                             slot: slot.to_owned(),
                         });
@@ -519,7 +553,51 @@ impl MachineCore for MsxRuntime {
         snapshot::decode(self, bytes)
     }
 
+    fn eject_media(&mut self, slot: &str) -> Result<(), MachineError> {
+        match slot {
+            "tape-1" => {
+                self.tape = None;
+                if let Some(machine) = self.machine.as_mut() {
+                    *machine.tape_mut() = TapePlayer::new();
+                }
+                Ok(())
+            }
+            "cartridge-1" | "cartridge-2" => Err(MachineError::UnsupportedOperation {
+                operation: "eject_media",
+            }),
+            _ => Err(MachineError::UnknownMediaSlot {
+                slot: slot.to_owned(),
+            }),
+        }
+    }
+
+    /// The recorder's PLAY and STOP keys. PLAY is down when a tape goes in, and
+    /// the tape moves when the MSX also runs the motor.
     fn command(&mut self, command: &ControlCommand) -> Result<(), MachineError> {
+        if let ControlCommand::MediaTransport(command) = command {
+            if command.slot != "tape-1" {
+                return Err(MachineError::UnknownMediaSlot {
+                    slot: command.slot.as_ref().to_owned(),
+                });
+            }
+            let deck = self
+                .machine
+                .as_mut()
+                .ok_or_else(|| MachineError::MissingFirmware {
+                    id: BIOS_FIRMWARE_ID.to_owned(),
+                })?
+                .tape_mut();
+            match command.action {
+                MediaTransportAction::Start => deck.play(),
+                MediaTransportAction::Stop => deck.stop(),
+                _ => {
+                    return Err(MachineError::UnsupportedOperation {
+                        operation: "media-transport",
+                    });
+                }
+            }
+            return Ok(());
+        }
         Err(MachineError::UnsupportedOperation {
             operation: command.operation_name(),
         })

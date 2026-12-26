@@ -235,6 +235,18 @@ impl<B: MsxBoard> MsxCore<B> {
         self.state.cassette_motor_on()
     }
     /// Delegate to the original hardware state.
+    pub fn insert_tape(&mut self, spans: Vec<TapeSpan>) {
+        self.state.insert_tape(spans)
+    }
+    /// Delegate to the original hardware state.
+    pub fn tape(&self) -> &TapePlayer {
+        self.state.tape()
+    }
+    /// Delegate to the original hardware state.
+    pub fn tape_mut(&mut self) -> &mut TapePlayer {
+        self.state.tape_mut()
+    }
+    /// Delegate to the original hardware state.
     pub fn cassette_output(&self) -> bool {
         self.state.cassette_output()
     }
