@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.2](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.54.1...emu198x-runtime-msx-v0.54.2) - 2026-12-26
+
+### Added
+
+- record what an MSX saves to a blank tape
+
 ## [0.54.1](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.54.0...emu198x-runtime-msx-v0.54.1) - 2026-12-26
 
 ### Added
