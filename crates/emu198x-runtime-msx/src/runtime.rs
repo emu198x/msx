@@ -53,6 +53,8 @@ const SHIFTED_LEGENDS: &[(char, &str)] = &[
     ('+', "="),
     ('{', "["),
     ('}', "]"),
+    ('|', "\\"),
+    ('~', "`"),
 ];
 
 static KEYBOARD: emu198x_shell::StandardKeyboard = emu198x_shell::StandardKeyboard::with_legends(
@@ -61,6 +63,80 @@ static KEYBOARD: emu198x_shell::StandardKeyboard = emu198x_shell::StandardKeyboa
     "shift",
     SHIFTED_LEGENDS,
 );
+
+/// Where a BIOS says which keyboard it reads: the low four bits are 0 for
+/// Japanese and 1 for international. *The MSX Technical Data Book* and the
+/// *MSX2 Technical Handbook* both list it.
+const KEYBOARD_TYPE: usize = 0x002C;
+
+/// The Japanese keyboard's symbols. Keys go by their names on the
+/// international keyboard, so `[` here is the key that prints `@`.
+///
+/// Read off the machine: press every key on a Sony HB-F1 and HB-F1XD, with and
+/// without SHIFT, and look at what the BIOS puts in its keyboard buffer.
+const JAPANESE_LEGENDS: &[(char, &str, bool)] = &[
+    ('-', "-", false),
+    ('^', "=", false),
+    ('\\', "\\", false),
+    ('@', "[", false),
+    ('[', "]", false),
+    (';', ";", false),
+    (':', "'", false),
+    (']', "`", false),
+    (',', ",", false),
+    ('.', ".", false),
+    ('/', "/", false),
+    ('!', "1", true),
+    ('"', "2", true),
+    ('#', "3", true),
+    ('$', "4", true),
+    ('%', "5", true),
+    ('&', "6", true),
+    ('\'', "7", true),
+    ('(', "8", true),
+    (')', "9", true),
+    ('=', "-", true),
+    ('~', "=", true),
+    ('|', "\\", true),
+    ('`', "[", true),
+    ('{', "]", true),
+    ('+', ";", true),
+    ('*', "'", true),
+    ('}', "`", true),
+    ('<', ",", true),
+    ('>', ".", true),
+    ('?', "/", true),
+    ('_', "dead", true),
+];
+
+/// The keyboard of an MSX whose BIOS reads the Japanese layout.
+struct JapaneseKeyboard;
+
+impl emu198x_shell::KeyboardTarget for JapaneseKeyboard {
+    fn key_name_is_valid(&self, name: &str) -> bool {
+        KEYBOARD.key_name_is_valid(name)
+    }
+
+    fn key_names_hint(&self) -> &'static str {
+        KEYBOARD.key_names_hint()
+    }
+
+    fn keys_for_char(&self, ch: char) -> Option<Vec<String>> {
+        if !ch.is_ascii_punctuation() {
+            return KEYBOARD.keys_for_char(ch);
+        }
+        let (_, key, shifted) = JAPANESE_LEGENDS.iter().find(|(legend, ..)| *legend == ch)?;
+        let mut keys = vec![(*key).to_owned()];
+        if *shifted {
+            keys.insert(0, "shift".to_owned());
+        }
+        Some(keys)
+    }
+
+    fn key_timing(&self) -> emu198x_shell::KeyTiming {
+        KEYBOARD.key_timing()
+    }
+}
 
 pub struct MsxRuntime {
     profile: MachineProfile,
@@ -813,9 +889,13 @@ impl MachineCore for MsxRuntime {
     emu198x_shell::debug_target_hooks!();
 
     fn keyboard_target(&self) -> Option<&dyn emu198x_shell::KeyboardTarget> {
-        self.machine
-            .is_some()
-            .then_some(&KEYBOARD as &dyn emu198x_shell::KeyboardTarget)
+        let bios = self.machine.as_ref()?.bios_rom();
+        let japanese = bios.get(KEYBOARD_TYPE).is_some_and(|id| id & 0x0F == 0);
+        Some(if japanese {
+            &JapaneseKeyboard
+        } else {
+            &KEYBOARD
+        })
     }
 
     fn watch_target(&self) -> Option<&dyn emu198x_shell::WatchTarget> {
