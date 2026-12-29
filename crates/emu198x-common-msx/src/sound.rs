@@ -482,6 +482,31 @@ impl ExpansionMixer {
         }
     }
 
+    /// Advance `tstates` T-states with the click line held and no expansion
+    /// sound: the same as that many of the calls above. `phase` is 1 if the
+    /// PSG ticks in the first of them.
+    pub(crate) fn run(&mut self, mut tstates: u32, click: bool, phase: u8) {
+        let mut phase = u32::from(phase);
+        while tstates > 0 {
+            let ticks = (PSG_CLOCK_HZ - self.sample_error).div_ceil(SAMPLE_RATE);
+            let span = tstates.min(2 * ticks - phase);
+            // One charge at a time, as rounding depends on the order.
+            for _ in 0..2 * span {
+                self.accumulate_click_halfcycle(click);
+            }
+            self.tstates += span;
+            let ticks = (phase + span) / 2;
+            phase = (phase + span) % 2;
+            self.psg_ticks += ticks;
+            self.sample_error += ticks * SAMPLE_RATE;
+            if self.sample_error >= PSG_CLOCK_HZ {
+                self.sample_error -= PSG_CLOCK_HZ;
+                self.emit();
+            }
+            tstates -= span;
+        }
+    }
+
     fn emit(&mut self) {
         let sample = self.accumulator / self.tstates.max(1) as f32;
         let filtered = DC_BLOCK_ALPHA * (self.hp_out + sample - self.hp_in);
