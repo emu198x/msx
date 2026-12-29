@@ -458,6 +458,13 @@ impl Video {
         }
     }
 
+    fn run(&mut self, dots: u32) -> bool {
+        match self {
+            Self::Tms9918(vdp) => vdp.run(dots),
+            Self::V9938(vdp) => (0..dots).fold(false, |ready, _| vdp.tick() | ready),
+        }
+    }
+
     fn interrupt(&self) -> bool {
         match self {
             Self::Tms9918(vdp) => vdp.interrupt,
@@ -893,8 +900,9 @@ impl MsxState {
     pub fn run_native_frame(&mut self) -> (u64, bool) {
         let start = self.cpu_tstates;
         self.native_frame_ready = false;
-        while !self.native_frame_ready && self.cpu_tstates - start < 2 * self.tstates_per_frame {
-            self.tick_tstate();
+        let budget = 2 * self.tstates_per_frame;
+        while !self.native_frame_ready && self.cpu_tstates - start < budget {
+            self.run_ahead(budget - (self.cpu_tstates - start));
         }
         self.cart1.sound.end_frame();
         self.cart2.sound.end_frame();
@@ -910,7 +918,7 @@ impl MsxState {
     pub fn run_frame(&mut self) -> u64 {
         let target = self.cpu_tstates + self.tstates_per_frame;
         while self.cpu_tstates < target {
-            self.tick_tstate();
+            self.run_ahead(target - self.cpu_tstates);
         }
         self.cart1.sound.end_frame();
         self.cart2.sound.end_frame();
@@ -919,6 +927,84 @@ impl MsxState {
         }
         self.frame_count += 1;
         self.tstates_per_frame
+    }
+
+    /// Advance up to `limit` T-states, and at least one: the Z80 alone until
+    /// the VDP could interrupt it or finish a frame, or until it uses a port.
+    /// The chips then catch up with it. The result is the same as that many
+    /// [`Self::tick_tstate`]s.
+    fn run_ahead(&mut self, limit: u64) {
+        let quiet = self.quiet_tstates().min(limit);
+        if quiet == 0 {
+            self.tick_tstate();
+            return;
+        }
+        // The VDP's interrupt cannot change before the chips catch up.
+        self.feed_interrupt_pins();
+        for half_cycle in 0..2 * quiet {
+            let request = self.tick_cpu();
+            if matches!(request, Some(BusOp::IoRead | BusOp::IoWrite)) {
+                self.catch_up(half_cycle);
+                self.handle_bus(request);
+                // The rest of this T-state, as the cadence has it.
+                self.tick_chips_halfcycle();
+                self.cadence_hc += 1;
+                if half_cycle % 2 == 0 {
+                    self.advance_halfcycles(1);
+                } else {
+                    self.tick_chips();
+                }
+                return;
+            }
+            self.handle_bus(request);
+        }
+        self.catch_up(2 * quiet);
+    }
+
+    /// How many T-states can pass before the one in which the VDP could
+    /// interrupt or finish a frame. None if something is fitted that has not
+    /// been taught to catch up, or that the Z80 reaches through memory.
+    fn quiet_tstates(&self) -> u64 {
+        let Video::Tms9918(vdp) = &self.video else {
+            return 0;
+        };
+        let tape_moves = self.cassette_motor_on()
+            && (self.deck.is_playing()
+                || self.recording.as_ref().is_some_and(Recording::is_recording));
+        if tape_moves
+            || self.cadence_hc % 2 != 0
+            || self.cpu_bus_observer.is_some()
+            || self.msx2.is_some()
+            || self.disk.is_some()
+            || self.msx_music.is_some()
+            || !matches!(self.cart1.sound, CartridgeSound::None)
+            || !matches!(self.cart2.sound, CartridgeSound::None)
+        {
+            return 0;
+        }
+        // The half-cycle that gives the VDP its last quiet dot, and one more.
+        let dots = vdp.quiet_dots() + 1;
+        let half_cycles =
+            (dots * VDP_DOT_PHASE_DENOMINATOR - self.vdp_phase).div_ceil(VDP_DOT_PHASE_NUMERATOR);
+        u64::from((half_cycles - 1) / 2)
+    }
+
+    /// Bring the chips up to the Z80, `half_cycles` ahead of them.
+    fn catch_up(&mut self, half_cycles: u64) {
+        let click = self.key_click_output();
+        let phase = self.vdp_phase + half_cycles as u32 * VDP_DOT_PHASE_NUMERATOR;
+        self.vdp_phase = phase % VDP_DOT_PHASE_DENOMINATOR;
+        self.native_frame_ready |= self.video.run(phase / VDP_DOT_PHASE_DENOMINATOR);
+        let tstates = (half_cycles / 2) as u32;
+        self.expansion.run(tstates, click, self.psg_phase);
+        let psg = u32::from(self.psg_phase) + tstates;
+        self.psg.run(psg / 2);
+        self.psg_phase = (psg % 2) as u8;
+        if half_cycles % 2 != 0 {
+            self.expansion.accumulate_click_halfcycle(click);
+        }
+        self.cpu_tstates += half_cycles / 2;
+        self.cadence_hc += half_cycles;
     }
 
     /// Advance one Z80 T-state. The cadence — two CPU half-cycles, the
@@ -930,8 +1016,35 @@ impl MsxState {
         self.advance_tstates(1);
     }
 
-    fn handle_bus(&mut self) {
-        match self.cpu.bus_request() {
+    /// Advance the Z80 one half-cycle, with the MSX's wait state, and return
+    /// the bus request it raised.
+    fn tick_cpu(&mut self) -> Option<BusOp> {
+        // Standard MSX hardware stretches every opcode-fetch (M1) bus
+        // cycle by one T-state. The Z80 samples WAIT during T2; assert it
+        // for one T-state, then release it so the held phase can advance.
+        // Refresh is also marked M1, but is not a memory read, hence the
+        // MREQ + RD qualification. Sources: `reference/by-system/msx/
+        // msx-reference.md`; openMSX `src/cpu/Z80.hh::WAIT_CYCLES`.
+        if !self.cpu.m1 {
+            self.m1_wait_phase = 0;
+        }
+        if self.cpu.m1 && self.cpu.mreq && self.cpu.rd && self.m1_wait_phase == 0 {
+            // `Z80::tick` is a half-cycle, so a one-T-state wait holds
+            // T2Rise for two calls.
+            self.m1_wait_phase = 2;
+        }
+        self.cpu.wait = matches!(self.m1_wait_phase, 1 | 2);
+        self.cpu.tick();
+        if self.m1_wait_phase == 2 {
+            self.m1_wait_phase = 1;
+        } else if self.m1_wait_phase == 1 {
+            self.m1_wait_phase = 3;
+        }
+        self.cpu.bus_request()
+    }
+
+    fn handle_bus(&mut self, request: Option<BusOp>) {
+        match request {
             Some(BusOp::MemRead) => {
                 let addr = self.cpu.addr;
                 if let Some(disk) = self.disk_at(addr) {
@@ -1498,28 +1611,8 @@ impl Z80Machine for MsxState {
     }
 
     fn tick_cpu_and_bus(&mut self) {
-        // Standard MSX hardware stretches every opcode-fetch (M1) bus
-        // cycle by one T-state. The Z80 samples WAIT during T2; assert it
-        // for one T-state, then release it so the held phase can advance.
-        // Refresh is also marked M1, but is not a memory read, hence the
-        // MREQ + RD qualification. Sources: `reference/by-system/msx/
-        // msx-reference.md`; openMSX `src/cpu/Z80.hh::WAIT_CYCLES`.
-        if !self.cpu.m1 {
-            self.m1_wait_phase = 0;
-        }
-        if self.cpu.m1 && self.cpu.mreq && self.cpu.rd && self.m1_wait_phase == 0 {
-            // `Z80::tick` is a half-cycle, so a one-T-state wait holds
-            // T2Rise for two calls.
-            self.m1_wait_phase = 2;
-        }
-        self.cpu.wait = matches!(self.m1_wait_phase, 1 | 2);
-        self.cpu.tick();
-        if self.m1_wait_phase == 2 {
-            self.m1_wait_phase = 1;
-        } else if self.m1_wait_phase == 1 {
-            self.m1_wait_phase = 3;
-        }
-        self.handle_bus();
+        let request = self.tick_cpu();
+        self.handle_bus(request);
         if let Some(observe) = &self.cpu_bus_observer {
             observe.lock().expect("CPU bus observer panicked")(self.cadence_hc, &self.cpu);
         }
@@ -1599,6 +1692,141 @@ mod note_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Letting the Z80 run ahead must never show. Each random program is raced
+    /// against the same machine stepped one T-state at a time.
+    #[test]
+    fn running_ahead_matches_stepping_every_chip() {
+        let (mut frames, mut interrupts, mut heard, mut tape) = (0, 0, 0, 0);
+        for seed in 1..=12_u64 {
+            let mut state = 0x5EED_3713 * seed;
+            let mut rng = move |n: u64| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 20) % n
+            };
+            let bios = random_bios(&mut rng);
+            let region = [MsxRegion::Pal, MsxRegion::Ntsc][(seed % 2) as usize];
+            let make = || {
+                let mut msx = MsxState::new(bios.clone(), region);
+                match seed % 6 {
+                    1 => msx.insert_tape(vec![TapeSpan::Pulse(700); 50_000]),
+                    2 => msx.insert_cart1(vec![0; 0x2_0000], MapperType::KonamiScc),
+                    3 => msx.insert_cart2(vec![0; 0x1_0000], MapperType::FmPac),
+                    4 => msx.insert_blank_tape(),
+                    _ => {}
+                }
+                msx
+            };
+            let (mut ahead, mut stepped) = (make(), make());
+            for turn in 0..900 {
+                let limit = [1 + rng(8), 1 + rng(300), 1 + rng(6_000)][rng(3) as usize];
+                let target = ahead.cpu_tstates + limit;
+                while ahead.cpu_tstates < target && !ahead.native_frame_ready {
+                    ahead.run_ahead(target - ahead.cpu_tstates);
+                }
+                while stepped.cpu_tstates < target && !stepped.native_frame_ready {
+                    stepped.tick_tstate();
+                    interrupts += u32::from(stepped.cpu.irq);
+                }
+                assert_eq!(
+                    (ahead.cpu_tstates, ahead.native_frame_ready),
+                    (stepped.cpu_tstates, stepped.native_frame_ready),
+                    "seed {seed}, turn {turn}: where it stopped"
+                );
+                assert_eq!(ahead.deck.span_index(), stepped.deck.span_index());
+                assert_eq!(ahead.recording, stepped.recording);
+                assert_eq!(ahead.cadence_hc, stepped.cadence_hc);
+                assert!(
+                    postcard::to_allocvec(&ahead).expect("saves")
+                        == postcard::to_allocvec(&stepped).expect("saves"),
+                    "seed {seed}, turn {turn}: saved state"
+                );
+                assert!(
+                    ahead.video.framebuffer() == stepped.video.framebuffer(),
+                    "seed {seed}, turn {turn}: picture"
+                );
+                if ahead.native_frame_ready || rng(20) == 0 {
+                    frames += u32::from(ahead.native_frame_ready);
+                    (ahead.native_frame_ready, stepped.native_frame_ready) = (false, false);
+                    let (mut out, mut expected) = ([0.0; 1024], [0.0; 1024]);
+                    ahead.end_audio_frame(&mut out);
+                    stepped.end_audio_frame(&mut expected);
+                    assert_eq!(out, expected, "seed {seed}, turn {turn}: sound");
+                    heard += out.iter().filter(|&&sample| sample != 0.0).count();
+                }
+            }
+            tape += stepped.deck.span_index();
+            tape += stepped.recording.as_ref().map_or(0, Recording::half_waves);
+            assert!(stepped.cpu.regs.pc < 0x8000, "seed {seed} left its program");
+        }
+        assert!(
+            frames > 60 && interrupts > 4_000 && heard > 10_000 && tape > 100,
+            "too little: {frames} frames, {interrupts} interrupts, {heard} samples, {tape} pulses"
+        );
+    }
+
+    /// Random use of the VDP, PSG and PPI, with delays and HALTs, under
+    /// interrupts whose handler reads the VDP status.
+    fn random_bios(rng: &mut impl FnMut(u64) -> u64) -> Vec<u8> {
+        fn out(code: &mut Vec<u8>, port: u8, value: u8) {
+            code.extend([0x3E, value, 0xD3, port]); // LD A,value : OUT (port),A
+        }
+        let mut bios = vec![0; 0x8000];
+        bios[..3].copy_from_slice(&[0xC3, 0x00, 0x01]); // JP $0100
+        // PUSH AF : IN A,($99) : POP AF : EI : RET
+        bios[0x38..0x3E].copy_from_slice(&[0xF5, 0xDB, 0x99, 0xF1, 0xFB, 0xC9]);
+        let mut code = vec![0x31, 0x00, 0xF0, 0xED, 0x56]; // LD SP,$F000 : IM 1
+        out(&mut code, 0xAB, 0x82); // PPI: A and C out, B in
+        out(&mut code, 0xA8, 0xC0); // BIOS in pages 0 and 1, RAM in page 3
+        for value in [0xE0, 0x81] {
+            out(&mut code, 0x99, value); // Display and VDP interrupt on
+        }
+        code.push(0xFB); // EI
+        let start = 0x100 + code.len() as u16;
+        while code.len() < 0x7000 {
+            match rng(16) {
+                0..=2 => out(&mut code, 0x98, rng(256) as u8), // VRAM
+                3 | 4 => {
+                    // A VDP register or address
+                    let register = rng(8) as u8;
+                    let value = if register == 1 {
+                        0x60 | rng(4) as u8
+                    } else {
+                        rng(256) as u8
+                    };
+                    let command = [0x80 | register, rng(0x80) as u8][rng(2) as usize];
+                    out(&mut code, 0x99, value);
+                    out(&mut code, 0x99, command);
+                }
+                5..=7 => {
+                    out(&mut code, 0xA0, rng(16) as u8); // A PSG register
+                    out(&mut code, 0xA1, rng(256) as u8);
+                }
+                8 => {
+                    let port = [0x98, 0x99, 0xA2, 0xA9][rng(4) as usize];
+                    code.extend([0xDB, port, 0x32, rng(256) as u8, 0xE0]);
+                }
+                9 => out(&mut code, 0xAB, 0x08 | rng(8) as u8), // Motor, click
+                10 => out(&mut code, 0xAA, rng(256) as u8),
+                11 => code.push(0xFB), // EI
+                12 if rng(4) == 0 => {
+                    // Interrupt on, clear any still raised, EI : HALT
+                    out(&mut code, 0x99, 0x60);
+                    out(&mut code, 0x99, 0x81);
+                    code.extend([0xDB, 0x99, 0xFB, 0x76]);
+                }
+                13 => code.extend([0xED, 0x44]), // NEG
+                // LD B,n : DJNZ
+                _ => code.extend([0x06, 1 + rng(255) as u8, 0x10, 0xFE]),
+            }
+        }
+        let [lo, hi] = start.to_le_bytes();
+        code.extend([0xC3, lo, hi]);
+        bios[0x100..0x100 + code.len()].copy_from_slice(&code);
+        bios
+    }
 
     #[test]
     fn the_msx_moves_the_tape_and_hears_it_on_port_a_bit_7() {
