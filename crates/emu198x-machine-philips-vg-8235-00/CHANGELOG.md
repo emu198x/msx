@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.2](https://github.com/emu198x/msx/compare/emu198x-machine-philips-vg-8235-00-v0.54.1...emu198x-machine-philips-vg-8235-00-v0.54.2) - 2026-12-30
+
+### Performance
+
+- run the MSX with 55% less processor time
+
 ## [0.54.1](https://github.com/emu198x/msx/compare/emu198x-machine-philips-vg-8235-00-v0.54.0...emu198x-machine-philips-vg-8235-00-v0.54.1) - 2026-12-29
 
 ### Dependencies

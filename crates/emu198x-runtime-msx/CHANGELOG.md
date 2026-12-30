@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.56.3](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.56.2...emu198x-runtime-msx-v0.56.3) - 2026-12-30
+
+### Performance
+
+- run the MSX with 55% less processor time
+
 ## [0.56.2](https://github.com/emu198x/msx/compare/emu198x-runtime-msx-v0.56.1...emu198x-runtime-msx-v0.56.2) - 2026-12-29
 
 ### Performance
