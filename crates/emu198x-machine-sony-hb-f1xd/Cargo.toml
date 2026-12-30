@@ -2,12 +2,12 @@
 name = "emu198x-machine-sony-hb-f1xd"
 description = "Sony HB-F1XD MSX2 board, with its disk drive"
 edition.workspace = true
-version = "0.1.1"
+version = "0.1.2"
 license.workspace = true
 repository.workspace = true
 
 [dependencies]
-emu198x-common-msx = { path = "../emu198x-common-msx", version = "0.54.1" }
+emu198x-common-msx = { path = "../emu198x-common-msx", version = "0.54.2" }
 
 [dev-dependencies]
 emu198x-zilog-z80 = "0.9.5"
