@@ -941,9 +941,14 @@ impl MsxState {
         }
         // The VDP's interrupt cannot change before the chips catch up.
         self.feed_interrupt_pins();
-        for half_cycle in 0..2 * quiet {
-            let request = self.tick_cpu();
+        let end = 2 * quiet;
+        let mut ran = 0;
+        while ran < end {
+            let left = u32::try_from(end - ran).unwrap_or(u32::MAX);
+            let (half_cycles, request) = self.run_cpu(left);
+            ran += u64::from(half_cycles);
             if matches!(request, Some(BusOp::IoRead | BusOp::IoWrite)) {
+                let half_cycle = ran - 1;
                 self.catch_up(half_cycle);
                 self.handle_bus(request);
                 // The rest of this T-state, as the cadence has it.
@@ -1041,6 +1046,22 @@ impl MsxState {
             self.m1_wait_phase = 3;
         }
         self.cpu.bus_request()
+    }
+
+    /// Advance the Z80 to its next bus request, or for `left` half-cycles, as
+    /// that many calls to [`Self::tick_cpu`] would. The wait in each opcode
+    /// fetch is stepped, and so is a fetch that would not finish in `left`.
+    fn run_cpu(&mut self, left: u32) -> (u32, Option<BusOp>) {
+        /// From the end of the wait to the end of the fetch.
+        const REST_OF_FETCH: u32 = 6;
+        let fetching = self.cpu.m1 && self.cpu.mreq && self.cpu.rd;
+        let waited = self.m1_wait_phase == 3;
+        if (fetching && !waited) || (waited && left < REST_OF_FETCH) {
+            return (1, self.tick_cpu());
+        }
+        self.m1_wait_phase = 0;
+        self.cpu.wait = false;
+        self.cpu.run_to_bus(left)
     }
 
     fn handle_bus(&mut self, request: Option<BusOp>) {
